@@ -40,7 +40,8 @@ function reconnect(compat=!!state.compat){
  unavailable.clear();state.compat=compat;confirmed='';connecting++;scanDue=0
  for(const k of walls.keys())dispose(k)
  panel('connectionMode',compat);panel('applied','')
- if(id){toast('正在重新连接桌面…');switchTo(id)}
+ if(game){if(id)state.id=id;save();menu();refresh()}
+ else if(id){toast('正在重新连接桌面…');switchTo(id)}
  else{save();menu()}
 }
 function checkStatus(result,i,method){
@@ -65,57 +66,62 @@ function panel(fn,...args){
 }
 function toast(text){return panel('toast',text)}
 let panelTimer
-let game
-function endGame(g){
- if(!g||game!==g)return
- game=null
- if(!g.win.isDestroyed())g.win.destroy()
- rotation=Date.now();menu();refresh()
+// The table is a wallpaper renderer, using the same Explorer mount and
+// compatibility surface as other themes. It never owns a focusable window.
+let game=null
+function setGame(key){
+ if(key===game?.key)return
+ if(game)clearInterval(game.timer)
+ game=key?{key}:null
+ state.gameDisplay=key||null
+ rotation=Date.now();connecting++;unavailable.clear();scanDue=0
+ save();menu();panel('gameMode',!!game);refresh()
 }
 function leaveGame(){
  const g=game
  if(!g||g.closing)return
+ const row=walls.get(g.key)
+ if(!row?.ready||row.kind!=='pool'){setGame(null);return}
  g.closing=true
- js(g.win,'leaveGame').catch(()=>endGame(g))
- setTimeout(()=>endGame(g),1000).unref()
+ js(row.win,'leaveGame').catch(()=>{if(game===g)setGame(null)})
+ setTimeout(()=>{if(game===g)setGame(null)},900).unref()
 }
-function fitGame(){
- if(!game)return
- const display=screen.getAllDisplays().find(d=>String(d.id)===game.key)
- if(display)game.win.setBounds(display.workArea)
- else leaveGame()
-}
-async function openGame(){
- if(game){
-  if(game.loaded){game.win.show();game.win.focus()}
-  return
- }
+function openGame(){
+ if(game)return leaveGame()
  const display=visible()?screen.getDisplayMatching(ui.getBounds()):screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
- const win=new BrowserWindow({...display.workArea,title:'汀屿 · 桌面台球',show:false,frame:false,skipTaskbar:true,
-  resizable:false,movable:false,minimizable:false,maximizable:false,fullscreenable:false,hasShadow:false,
-  backgroundColor:'#101d20',webPreferences:{preload:path.join(__dirname,'bridge.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
- const g=game={win,key:String(display.id),loaded:false}
- secure(win)
- win.on('blur',()=>{if(game===g&&!g.closing)desktop.lowerGame(win)})
- win.on('close',e=>{if(!quitting&&game===g){e.preventDefault();leaveGame()}})
- win.on('closed',()=>endGame(g))
- win.webContents.on('render-process-gone',()=>endGame(g))
- try{
-  await win.loadFile(asset('game.html'))
-  await js(win,'startGame',state.arcade||'')
-  if(game!==g||g.closing)return
-  g.loaded=true
-  if(ui&&!ui.isDestroyed())ui.close()
-  win.show();win.focus()
-  menu();refresh()
- }catch(e){
-  if(game===g){endGame(g);show();dialog.showErrorBox('桌面游戏','无法打开球桌，已恢复原壁纸。')}
- }
+ setGame(String(display.id))
 }
-
+function listenTable(d,row){
+ const g=game
+ if(!g||g.key!==d.key||g.row===row)return
+ clearInterval(g.timer)
+ g.row=row
+ let last,pressed=false,tracking=false,busy=false
+ g.timer=setInterval(async()=>{
+  if(busy||sleeping||quitting||game!==g||g.closing||walls.get(d.key)!==row||!row.ready)return
+  busy=true
+  try{
+   const p=await desktop.tablePointer(d)
+   if(game!==g||walls.get(d.key)!==row)return
+   if(!p){
+    if(last)await js(row.win,'desktopPointer','cancel',0,0)
+    tracking=false;last=null
+    return
+   }
+   const [x,y,down]=p
+   if(last&&last[0]===x&&last[1]===y&&pressed===down)return
+   const changed=last&&pressed!==down
+   pressed=down;last=p
+   if(!changed&&down&&!tracking)return
+   if(changed&&!down&&!tracking)return
+   if(changed)tracking=down
+   await js(row.win,'desktopPointer',changed?(down?'down':'up'):'move',x/d.width,y/d.height)
+  }catch{tracking=false;last=null}
+  finally{busy=false}
+ },25).unref()
+}
 function visible(){return !!ui&&!ui.isDestroyed()&&ui.isVisible()&&!ui.isMinimized()}
 function show(){
- if(game)leaveGame()
  clearTimeout(panelTimer)
  if(!ui||ui.isDestroyed()){
   if(started&&!quitting)createPanel().catch(e=>dialog.showErrorBox('汀屿',e.message))
@@ -152,8 +158,7 @@ function pause(){
 function menu(){
  if(!tray||quitting)return
  const on=!!state.id
- const entries=[{label:'打开汀屿',click:show},{label:game?'返回桌面台球':'游戏模式 · 桌面台球',click:openGame}]
- if(game)entries.push({label:'退出游戏，恢复桌面',click:leaveGame})
+ const entries=[{label:'打开汀屿',click:show},{label:game?'关闭游戏模式，恢复壁纸':'开启台球壁纸',click:openGame}]
  entries.push({type:'separator'})
  if(on&&!game){
   if(!state.paused&&growth.includes(state.id)&&state.options[state.id]?.growth!==0)
@@ -183,7 +188,7 @@ function publish(){
  }
 }
 async function updateWall(d,i){
- const key=d.key,source=item(state.id),kind=source?.id||'builtIn'
+ const key=d.key,pool=game?.key===key,source=item(state.id),kind=pool?'pool':source?.id||'builtIn'
  const compat=!!state.compat,geometry=JSON.stringify([d,compat])
  let row=walls.get(key)
  if(row&&(row.win.isDestroyed()||row.geometry!==geometry||row.kind!==kind)){dispose(key);row=null}
@@ -195,34 +200,40 @@ async function updateWall(d,i){
    bounds.height=Math.max(1,Math.round(bounds.height*shrink))
   }
   const win=new BrowserWindow({...bounds,frame:false,show:false,skipTaskbar:true,focusable:false,hasShadow:false,
-   backgroundColor:'#1d4144',webPreferences:{offscreen:compat,contextIsolation:true,sandbox:true,nodeIntegration:false,backgroundThrottling:false}})
+   backgroundColor:'#1d4144',webPreferences:{...(pool?{preload:path.join(__dirname,'bridge.cjs')} : {}),offscreen:compat,contextIsolation:true,sandbox:true,nodeIntegration:false,backgroundThrottling:false}})
   secure(win)
   if(!compat)win.setIgnoreMouseEvents(true)
-  win.webContents.setAudioMuted(true)
+  win.webContents.setAudioMuted(!pool)
   row={win,geometry,kind,ready:false}
   walls.set(key,row)
   win.webContents.on('render-process-gone',()=>{if(walls.get(key)===row)dispose(key)})
-  await win.loadFile(asset('wall.html'))
+  await win.loadFile(asset(pool?'game.html':'wall.html'))
+  if(pool)await js(win,'startGame',state.arcade||'')
  }
  if(walls.get(key)!==row||quitting)return
- const paused=state.paused||sleeping||game?.key===d.key||obscured(d,front,state)
+ const paused=state.paused||sleeping||obscured(d,front,state)
  const limited=state.limitBackground&&!visible()
  if(compat){
   const fps=state.eco?12:limited?18:24
   if(row.fps!==fps){row.win.webContents.setFrameRate(fps);row.fps=fps}
  }
- const options={...state.options[state.id]}
+ const {brightness,...options}=state.options[state.id]||{}
+ const dim=Math.min(.75,Math.max(0,Number.isFinite(brightness)?1-brightness/100:Number(state.dim)||0))
  const conf={id:source?'overlay':state.id,options,icons:layouts[i].zones,paused,scale:d.scale,quality:state.quality,
   decor:state.decorations,speed:state.speed,fluid:state.fluid&&!limited,eco:state.eco}
- const signature=JSON.stringify([conf,state.dim])
+ const signature=JSON.stringify(pool?layouts[i].zones:[conf,dim])
  const changed=row.signature!==signature
- if(changed){
+ if(pool&&changed){
+  const work={left:(d.work.x-d.bounds.x)/d.bounds.width,top:(d.work.y-d.bounds.y)/d.bounds.height,
+   width:d.work.width/d.bounds.width,height:d.work.height/d.bounds.height}
+  await js(row.win,'fitDesktop',work,layouts[i].zones)
+  row.signature=signature
+ }else if(changed){
   if(source)await js(row.win,'backgroundFile',pathToFileURL(source.path).href,source.video,paused,state.speed)
   await js(row.win,'configure',conf)
-  if(row.dim!==state.dim){
-   const opacity=Math.min(.75,Math.max(0,Number(state.dim)||0))
-   await row.win.webContents.executeJavaScript("document.body.style.setProperty('--shade','"+opacity+"');void 0")
-   row.dim=state.dim
+  if(row.dim!==dim){
+   await row.win.webContents.executeJavaScript("document.body.style.setProperty('--shade','"+dim+"');void 0")
+   row.dim=dim
   }
   if(!await row.win.webContents.executeJavaScript('!!draw && wall.width>0 && wall.height>0'))throw Error('壁纸画布初始化失败')
   row.signature=signature
@@ -252,6 +263,7 @@ async function updateWall(d,i){
   }
   row.checkDue=Date.now()+2500;row.ready=true
  }
+ if(pool)listenTable(d,row)
 }
 async function refresh(){
  if(!started||quitting)return
@@ -260,7 +272,7 @@ async function refresh(){
  const target=state.id,attempt=connecting
  try{
   screens=displays()
-  if(Date.now()>=scanDue&&!sleeping&&((state.id&&!state.paused)||visible())){
+  if(Date.now()>=scanDue&&!sleeping&&((state.id&&!state.paused)||visible()||game)){
    scanDue=Date.now()+1600
    const scan=await desktop.scan(state.icons)
    if(scan){
@@ -271,9 +283,9 @@ async function refresh(){
   }
   if(target!==state.id||attempt!==connecting||quitting)return
   publish()
-  const attached=screens.slice(0,state.multi?screens.length:1)
-  for(const key of walls.keys())if(!target||!attached.some(d=>d.key===key))dispose(key)
-  if(!target)return
+  const attached=screens.filter((d,i)=>game?.key===d.key||target&&(state.multi||i===0))
+  for(const key of walls.keys())if(!attached.some(d=>d.key===key))dispose(key)
+  if(!target&&!game)return
   if(item(target)&&!fs.existsSync(item(target).path))throw Error('原文件已移动或不可读，请重新导入。')
   let failure
   for(const [i,d] of attached.entries()){
@@ -281,10 +293,10 @@ async function refresh(){
    if(unavailable.get(d.key)>Date.now())continue
    unavailable.delete(d.key)
    try{
-    await updateWall(d,i)
+    await updateWall(d,screens.indexOf(d))
    }catch(e){
     if(attempt!==connecting||target!==state.id||quitting)return
-    if(!state.compat||!e.message.includes('连接失败')||attached.length===1)throw e
+    if(game?.key===d.key||!state.compat||!e.message.includes('连接失败')||attached.length===1)throw e
     failure=e;dispose(d.key);unavailable.set(d.key,Date.now()+20000)
    }
   }
@@ -297,11 +309,12 @@ async function refresh(){
   }
   lastFailure=''
  }catch(e){
-  if(target&&state.id===target&&attempt===connecting&&!quitting){
+  if((target||game)&&state.id===target&&attempt===connecting&&!quitting){
    if(!state.compat && e.message.includes('连接失败')){
     record('自动切换至兼容模式')
     reconnect(true);return
    }
+   if(game){setGame(null);toast('台球壁纸连接失败，已恢复原壁纸。');return}
    const reason=/[\u4e00-\u9fa5]/.test(e.message)?e.message:'壁纸加载失败，请检查本地文件或重新应用。'
    record(reason)
    restore();retryID=target;menu();show()
@@ -316,8 +329,10 @@ async function refresh(){
 function rotate(){
  const delay=[0,300,900,1800,3600,7200,21600][state.interval]
  if(game||!delay||sleeping||state.paused||!growth.includes(state.id)||Date.now()-rotation<delay*1000)return
+ const selected=home.filter(id=>state.rotationIDs?.includes(id))
  const favorites=home.filter(id=>state.favs.includes(id))
- const choices=(favorites.length>1?favorites:home).filter(id=>id!==state.id)
+ const pool=selected.length>1?selected:favorites.length>1?favorites:home
+ const choices=pool.filter(id=>id!==state.id)
  if(choices.length){switchTo(choices[Math.floor(Math.random()*choices.length)]);panel('setDesktopPause',false)}
 }
 async function addFile(){
@@ -341,13 +356,13 @@ async function exportFile(data){
 }
 function event(e,cmd,value){
  if(e.senderFrame!==e.sender.mainFrame)return
- if(game&&e.sender===game.win.webContents){
-  if(cmd==='leaveGame')endGame(game)
+ if(game&&walls.get(game.key)?.kind==='pool'&&e.sender===walls.get(game.key).win.webContents){
+  if(cmd==='leaveGame')setGame(null)
   else if(cmd==='arcade'&&typeof value==='string'&&Buffer.byteLength(value)<=65536){state.arcade=value;save()}
   return
  }
  if(!ready||e.sender!==ui?.webContents)return
- if(cmd==='openGame')return openGame()
+ if(cmd==='gameMode'){if(!!value!==!!game)openGame();return}
  if(cmd==='catalog'){home=value;return}
  if(cmd==='growthThemes'){growth=value;menu();return}
  if(cmd==='compat')return reconnect(!!value)
@@ -355,13 +370,13 @@ function event(e,cmd,value){
  if(cmd==='checkUpdate')return checkUpdate(true)
  if(cmd==='autoUpdates'){state.autoUpdates=!!value;save();return}
  if(cmd==='diagnose')return diagnose()
- if(cmd==='apply')return switchTo(value)
+ if(cmd==='apply'){if(game)setGame(null);return switchTo(value)}
  if(cmd==='import')return addFile().catch(()=>toast('导入失败'))
  if(cmd==='export')return exportFile(value).catch(()=>toast('保存失败'))
  if(cmd==='remove'){
   state.files=state.files.filter(f=>f.id!==value);state.favs=state.favs.filter(id=>id!==value);delete state.options[value]
  }else if(cmd==='layoutEdits')state.margins=value.margins
- else if(['options','decorations','icons','dim','speed','auto','maximized','interval','paused','multi','quality','limitBackground','fluid','eco','favs','appearance'].includes(cmd)){
+ else if(['options','decorations','icons','dim','speed','auto','maximized','interval','rotationIDs','paused','multi','quality','limitBackground','fluid','eco','favs','appearance'].includes(cmd)){
   state[cmd]=value
   if(cmd==='multi'){unavailable.clear();confirmed=''}
   if(cmd==='icons')scanDue=0
@@ -395,7 +410,7 @@ async function createPanel(){
  ui.webContents.on('did-finish-load',async()=>{
   ready=true;screens=displays()
   layouts=screens.map((d,i)=>layout(d,items,state,i))
-  await panel('receive',{...state,id:confirmed,previewID:state.id,partial:confirmed&&connected<(state.multi?screens.length:1)?connected:0,files:list(),layouts,screens:screens.length})
+  await panel('receive',{...state,gameMode:!!game,id:confirmed,previewID:state.id,partial:confirmed&&connected<(state.multi?screens.length:1)?connected:0,files:list(),layouts,screens:screens.length})
   if(ui!==window||window.isDestroyed())return
   show();started=true;refresh()
   if(process.argv.includes('--updated')&&process.platform==='win32'&&app.isPackaged){
@@ -413,12 +428,14 @@ async function start(){
  session.defaultSession.setPermissionCheckHandler(()=>false)
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_,callback)=>callback({cancel:true}))
  ipcMain.on('panel',event)
- tray=new Tray(icon);tray.setToolTip('汀屿');tray.on('click',()=>game?openGame():show());menu()
+ tray=new Tray(icon);tray.setToolTip('汀屿');tray.on('click',show);menu()
  app.on('window-all-closed',()=>{})
+ if(state.gameDisplay&&displays().some(d=>d.key===state.gameDisplay))game={key:state.gameDisplay}
  await createPanel()
  setInterval(()=>checkUpdate(),3600000).unref()
  for(const evt of ['display-added','display-removed','display-metrics-changed'])screen.on(evt,()=>{
-  fitGame();unavailable.clear();confirmed='';scanDue=0;refresh();panel('syncDisplayCount',screen.getAllDisplays().length)
+  if(game&&!displays().some(d=>d.key===game.key))setGame(null)
+  unavailable.clear();confirmed='';scanDue=0;refresh();panel('syncDisplayCount',screen.getAllDisplays().length)
  })
  for(const evt of ['lock-screen','suspend'])powerMonitor.on(evt,()=>{sleeping=true;refresh()})
  for(const evt of ['unlock-screen','resume'])powerMonitor.on(evt,()=>{sleeping=false;scanDue=0;refresh()})

@@ -10,7 +10,7 @@
   <header>
    <div class="brand"><img src="mark.svg" alt="">汀屿</div>
    <button id="themesLink" onclick="jump(0)">主题</button>
-   <label id="gameLink">游戏模式<input id="gameSwitch" type="checkbox" role="switch" title="在当前桌面打台球，Esc 退出" onchange="this.checked=false;send('openGame')"></label>
+   <label id="gameLink">游戏模式<input id="gameSwitch" type="checkbox" role="switch" title="把桌面壁纸切换为台球" onchange="send('gameMode',this.checked)"></label>
    <div class="spacer"></div><div id="headTools"></div>
   </header>
   <div id="nav"></div>
@@ -23,7 +23,6 @@
    <div id="buttons"></div>
    <div id="editor"></div>
   </div>
-  <div id="action"></div>
  </aside>
 </main>
 <footer><div id="now"></div><div class="spacer"></div><div id="foot"></div></footer>

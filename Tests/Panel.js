@@ -1,0 +1,47 @@
+// WKWebView test with an isolated settings object and no host bridge.
+{
+ const check=(ok,reason)=>{if(!ok)throw Error(reason)}
+ const pick=(id,i)=>document.querySelector('[data-k="'+id+'"] .segments').children[i].click()
+ const on=id=>document.querySelector('.rotationPick[data-id="'+id+'"]')
+ receive({...state,id:'sky',dim:.15,options:{sky:{brightness:63}},favs:['forest','sky']})
+ selection('forest');fit()
+ const prior=pre
+ check($('brightness').value==='85','inherited brightness')
+ $('brightness').value=42
+ $('brightness').dispatchEvent(new Event('input'))
+ $('brightness').dispatchEvent(new Event('change'))
+ fit()
+ check(themeBrightness()===42&&$('lightValue').textContent==='42%','brightness input')
+ check(Math.abs(parseFloat($('hero').style.getPropertyValue('--shade'))-.58)<1e-6,'preview shade')
+ check(pre===prior&&state.options.sky.brightness===63&&state.id==='sky','brightness restarted or applied preview')
+ document.querySelector('.return').click();fit()
+ check(themeBrightness()===63&&chosen==='sky','active theme brightness')
+ selection('forest');fit()
+ check(themeBrightness()===42,'per-theme brightness')
+ $('inheritLight').click();change('dim',.2)
+ check(themeBrightness()===80&&$('inheritLight').hidden,'follow default')
+ pick('season',4);fit()
+ check($('seasonValue').textContent==='春日'&&$('seasonStatus'),'cycle status')
+ nextSeason();fit()
+ check($('seasonValue').textContent==='秋林','cycle step')
+ pick('season',3);fit()
+ check($('seasonValue').textContent==='冬雪'&&!$('seasonStatus'),'fixed season')
+ pick('time',0);fit()
+ check(document.querySelector('[data-k=start]')&&document.querySelector('[data-k=end]'),'time controls')
+ pick('time',2);fit()
+ check($('timeValue').textContent==='黄昏'&&!document.querySelector('[data-k=start]'),'dusk')
+ change('interval',4)
+ check(document.querySelectorAll('.rotationPick').length===15&&rotationPool().length===2,'follow favorites')
+ on('sky').click()
+ check(rotationPool().length===2,'minimum pool')
+ on('field').click();on('sky').click()
+ check(rotationPool().includes('field')&&!rotationPool().includes('sky')&&state.favs.includes('sky'),'custom rotation')
+ change('interval',0);check(!on('sky'),'hide picks')
+ change('interval',3);check(on('sky').getAttribute('aria-pressed')==='false','recover picks')
+ setRotation([]);check(rotationPool().includes('sky'),'restore favorites')
+ for(const item of catalog){
+  chosen=item.id;panel();controls()
+  check($('brightness')&&document.querySelector('.param:not([data-k=brightness])'),item.id+' controls missing')
+  for(const el of document.querySelectorAll('.actions,.segments,.param'))check(el.scrollWidth<=el.clientWidth+1,item.id+' overflow')
+ }
+}

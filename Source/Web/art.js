@@ -35,6 +35,17 @@ function sail(c,x,y,a,z){
 }
 function scene(canvas,id,w,h,icons=[],options={},flags={}){
  const o={...defaults(id),...options}
+ // A season change updates the existing stand, even during an interrupted thaw.
+ let forestKey
+ if(id==='forest'&&!flags.still){
+  const {season,seasonInterval,seasonShift,time,start,end,...shape}=o
+  forestKey=JSON.stringify([w,h,icons,flags.decor,shape])
+  const live=canopy.history?.get(canvas)?.live
+  if((!flags.intro||flags.elapsed>0)&&live?.forestKey===forestKey&&(!live.grove||groves.has(canvas))){
+   live.setSeason(forestSeason(o),phase(o))
+   return live
+  }
+ }
  let grove=null
  if(canvas.id==='wall'&&(id==='forest'||id==='pink')&&!canvas.use2D){
   try{grove=groveRenderer(canvas,w,h)}catch(err){window.glError=String(err);canvas.use2D=true;releaseGrove(canvas)}
@@ -103,12 +114,22 @@ function scene(canvas,id,w,h,icons=[],options={},flags={}){
    for(const paint of S.objects)paint(b,true)
    S.objects=null
   }
+  if(S.updateClimate)S.updateClimate(t)
   if(grove){S.move(c,t+2.7);return}
-  if(S.gl||layered)c.clearRect(0,0,W,900);else c.drawImage(back,0,0,W,900)
+  if(S.gl||layered)c.clearRect(0,0,W,900)
+  else{
+   if(S.ground)box(c,S.ground,0,0,W,900)
+   c.drawImage(back,0,0,W,900)
+  }
   if(S.objects)for(const paint of S.objects)paint(c,false)
   c.save();S.move(c,t+2.7);c.restore()
   if(S.wash){if(S.progress<1)S.wash(c,S.progress);else S.wash=null}
   if(veil)c.drawImage(veil,0,0,W,900)
  }
- draw.grove=!!grove;draw.sampleTerrain=S.sampleTerrain;draw.layered=layered;draw.gpu=!!S.gl;return draw
+ if(forestKey){
+  draw.forestKey=forestKey
+  draw.setSeason=(season,light)=>{S.setSeason(season,light);draw.season=season}
+  canopy.history.get(canvas).live=draw
+ }
+ draw.season=S.season;draw.grove=!!grove;draw.sampleTerrain=S.sampleTerrain;draw.layered=layered;draw.gpu=!!S.gl;return draw
 }

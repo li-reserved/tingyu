@@ -59,10 +59,22 @@ struct IslandSave:Codable {
 struct Settings:Codable {
     var game:IslandSave? // Legacy saves are preserved when rewriting preferences.
     var arcade:String?
+    var gameDisplay:String?
     var id = "", multi = true, eco = false, auto = true, icons = false, paused = false
     var speed = 1.0, dim = 0.0
     var favs = [String]()
+    var rotationIDs:[String]?
+    func rotationPool(_ themes:[String])->[String] {
+        let selected=themes.filter{rotationIDs?.contains($0)==true}
+        if selected.count>=2{return selected}
+        let favorites=themes.filter{favs.contains($0)}
+        return favorites.count>=2 ? favorites:themes
+    }
     var options:[String:[String:Double]]?
+    var wallpaperDim:Double {
+        guard let brightness=options?[id]?["brightness"] else{return dim}
+        return min(0.75,max(0,1-brightness/100))
+    }
     var interval:Int?
     var maximized:Bool?
     var widgets:Bool?
@@ -72,6 +84,7 @@ struct Settings:Codable {
     var fluid:Bool?
     var quality:Int?
     var appearance:Int?
+    var menuWallpaper:Bool?
     var files = [LocalItem]()
     var current:LocalItem? {files.first{$0.id==id}}
 }
@@ -124,8 +137,22 @@ func screenKey(_ screen:NSScreen)->String {
 final class DesktopWindow:NSWindow {
     override var canBecomeKey:Bool {false}
     override var canBecomeMain:Bool {false}
+    private var coverAgain: DispatchWorkItem?
+    // Keep the system desktop composited while macOS refreshes its menu material.
+    // An entirely opaque window can otherwise leave a stale menu on both displays.
+    func refreshMenuMaterial(){
+        coverAgain?.cancel()
+        isOpaque=false
+        alphaValue=0.995
+        let task=DispatchWorkItem{[weak self] in
+            self?.alphaValue=1
+            self?.isOpaque=true
+        }
+        coverAgain=task
+        DispatchQueue.main.asyncAfter(deadline:.now()+2.5,execute:task)
+    }
 }
-final class Wallpaper:NSObject,WKNavigationDelegate {
+final class Wallpaper:NSObject,WKNavigationDelegate,WKScriptMessageHandler {
     let window:DesktopWindow
     let bounds:CGRect
     let workArea:CGRect
@@ -144,7 +171,8 @@ final class Wallpaper:NSObject,WKNavigationDelegate {
     var stopped:Bool?
     var rate:Float=1
     var onFailure:((String)->Void)?
-    init(screen:NSScreen,settings:Settings){
+    var onBackdrop:((Wallpaper)->Void)?
+    init(screen:NSScreen,settings:Settings,blank:Bool=false){
         id=settings.id
         displayKey=screenKey(screen)
         screenScale=screen.backingScaleFactor
@@ -188,7 +216,7 @@ final class Wallpaper:NSObject,WKNavigationDelegate {
                 root.layer?.addSublayer(layer)
             default:loadWeb(item.url,local:true)
             }
-        } else {loadWeb(assets.appendingPathComponent("wall.html"),local:false)}
+        } else if !blank {loadWeb(assets.appendingPathComponent("wall.html"),local:false)}
         shade.frame=root.bounds;shade.wantsLayer=true;shade.layer?.backgroundColor=NSColor.black.cgColor
         root.addSubview(shade)
         window.orderFrontRegardless()
@@ -197,6 +225,9 @@ final class Wallpaper:NSObject,WKNavigationDelegate {
         let config=WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.preferences.javaScriptCanOpenWindowsAutomatically=false
+        if !local && kind=="builtIn" {
+            config.userContentController.add(self,name:"menuBackdrop")
+        }
         let view=WKWebView(frame:root.bounds,configuration:config)
         view.navigationDelegate=self
         view.setValue(false,forKey:"drawsBackground")
@@ -219,6 +250,11 @@ final class Wallpaper:NSObject,WKNavigationDelegate {
     }
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!){
         ready=true;sync()
+    }
+    func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage){
+        guard message.frameInfo.isMainFrame,message.webView===web,kind=="builtIn",
+              message.body as? String == id,ready else{return}
+        onBackdrop?(self)
     }
     func webViewWebContentProcessDidTerminate(_ webView:WKWebView){ready=false;webView.reload()}
     func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error){
@@ -249,11 +285,15 @@ final class Wallpaper:NSObject,WKNavigationDelegate {
         }else if media && web != nil && !useLayer{
             web?.navigationDelegate=nil;web?.stopLoading();web?.removeFromSuperview();web=nil;ready=false
         }
-        let options=s.options?[id] ?? [:]
-        let msg:[String:Any]=["scale":screenScale,"quality":s.quality ?? 0,"decor":s.decorations ?? true,"fluid":s.fluid ?? false,"id":media ? "overlay":id,"speed":s.speed,"eco":s.eco,"paused":pause,"icons":points,"options":options]
+        // Brightness belongs to the shade layer, not the scene generation key.
+        var options=s.options?[id] ?? [:]
+        options.removeValue(forKey:"brightness")
+        let dim=s.wallpaperDim
+        var msg:[String:Any]=["scale":screenScale,"quality":s.quality ?? 0,"decor":s.decorations ?? true,"fluid":s.fluid ?? false,"id":media ? "overlay":id,"speed":s.speed,"eco":s.eco,"paused":pause,"icons":points,"options":options]
+        if kind=="builtIn" && s.menuWallpaper==true {msg["menuDim"]=dim}
         let newCfg=String(decoding:try! JSONSerialization.data(withJSONObject:msg,options:.sortedKeys),as:UTF8.self)
-        if newCfg==cfg && shade.alphaValue==s.dim{return}
-        cfg=newCfg;shade.alphaValue=s.dim
+        if newCfg==cfg && shade.alphaValue==dim{return}
+        cfg=newCfg;shade.alphaValue=dim
         if stopped != pause || rate != Float(s.speed){
             rate=Float(s.speed);stopped=pause
             player?.rate=pause ? 0:rate;photo?.animates = !pause
@@ -261,7 +301,8 @@ final class Wallpaper:NSObject,WKNavigationDelegate {
         sync()
     }
     func close(){
-        onFailure=nil
+        onFailure=nil;onBackdrop=nil;ready=false
+        web?.configuration.userContentController.removeScriptMessageHandler(forName:"menuBackdrop")
         player?.pause();loop?.disableLooping();photo?.animates=false
         web?.navigationDelegate=nil;web?.stopLoading();window.orderOut(nil);window.close()
     }

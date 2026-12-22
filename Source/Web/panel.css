@@ -1,3 +1,6 @@
+.seasonInfo{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;padding-bottom:6px}
+.seasonInfo button{font-size:12px;color:var(--accent);padding:4px 9px;border:1px solid var(--line);border-radius:8px}
+.seasonInfo button:hover{background:var(--paper)}
 #layoutDialog{border:1px solid var(--line);background:var(--paper);color:var(--ink);width:min(750px,90vw);border-radius:20px;padding:25px 28px;box-shadow:0 25px 90px #071d2159}
 #layoutDialog::backdrop{background:#0d201e77;backdrop-filter:blur(6px)}
 #layoutMap{margin:19px auto;overflow:hidden;position:relative;background-color:#183334;border-radius:12px;cursor:crosshair;background-image:linear-gradient(#ffffff09 1px,transparent 1px),linear-gradient(90deg,#ffffff09 1px,transparent 1px);background-size:16px 16px}

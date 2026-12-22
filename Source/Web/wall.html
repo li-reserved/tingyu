@@ -4,6 +4,30 @@
 <script src="art.js"></script><script src="effects.js"></script><script src="pond3.js"></script><script src="alpine.js"></script><script src="holiday.js"></script><script src="celestial.js"></script><script src="haze.js"></script><script src="weather.js"></script><script src="canopy.js"></script><script src="clouds3.js"></script><script src="city3.js"></script><script src="chart3.js"></script><script src="open/loader.js"></script><script src="open/beach.js"></script><script src="open/meadow.js"></script><script src="living.js"></script><script src="growth.js"></script><script>
 let wall=document.getElementById('wall')
 let draw,config={},tick=0,last=0,frame=0,paintTimer,pendingIntro=true
+// Ask the Mac host for one wallpaper-only frame after the scene settles.
+// WebGL and Canvas keep their normal frame loops with no per-frame readback.
+let backdropTimer,backdropKey=''
+function scheduleBackdrop(){
+ const bridge=window.webkit?.messageHandlers?.menuBackdrop
+ if(!bridge)return
+ clearTimeout(backdropTimer)
+ if(config.menuDim==null){backdropKey='';return}
+ if(!draw)return
+ const o=config.options
+ const key=JSON.stringify([config.id,config.menuDim,config.icons,config.decor,o,draw.season,
+  o.time===0&&phase({...defaults(config.id),...o}),innerWidth,innerHeight])
+ if(key===backdropKey)return
+ function settled(){
+  const forest=canopy.history?.get(wall)
+  if(draw.progress<1||forest?.changing||forest?.lighting||document.querySelector('.outgoing')){
+   if(!config.paused)backdropTimer=setTimeout(settled,450)
+   return
+  }
+  backdropKey=key
+  bridge.postMessage(config.id)
+ }
+ backdropTimer=setTimeout(settled,900)
+}
 function replayDesktop(){
  if(!growthThemes.includes(config.id))return
  pendingIntro=true
@@ -35,6 +59,8 @@ function configure(s){
  let rebuild=!draw||config.id!==s.id||layoutChanged||config.decor!==s.decor||config.eco!==s.eco||config.quality!==s.quality||config.scale!==s.scale||JSON.stringify(config.options)!==JSON.stringify(s.options)
  config=s
  if(rebuild||(pendingIntro&&!s.paused))repaint(layoutChanged&&!switching)
+ else scheduleBackdrop()
+ syncClock()
  if(previous){
   if(s.paused||s.options.growth===0){previous.release();previous.remove()}
   else dissolve(previous,previous.release)
@@ -44,6 +70,7 @@ function configure(s){
 }
 function repaint(morph=false){
  if(!config.id||!innerWidth||!innerHeight)return
+ currentHour=new Date().getHours()
  const budget=config.eco?1400000:[9600000,3700000,16500000][config.quality??0]
  const scale=Math.min(config.scale||devicePixelRatio,Math.sqrt(budget/(innerWidth*innerHeight)))
  let w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale)
@@ -55,6 +82,7 @@ function repaint(morph=false){
  draw=overlayMode?overlay(wall,w,h,config.icons,config.options):scene(wall,config.id,w,h,config.icons,config.options,{decor:config.decor,still:config.paused,intro:pendingIntro||continuing,elapsed:continuing?draw.elapsed:0})
  if(!config.paused)pendingIntro=false
  draw(tick)
+ scheduleBackdrop()
 }
 function stopLoop(){cancelAnimationFrame(frame);last=0}
 function step(now){
@@ -68,5 +96,12 @@ function step(now){
 window.addEventListener('spriteLoaded',()=>{clearTimeout(paintTimer);paintTimer=setTimeout(()=>{if(config.paused&&draw)draw(tick)},110)})
 window.addEventListener('resize',repaint)
 let currentHour=new Date().getHours()
-setInterval(()=>{if(currentHour!==new Date().getHours()){currentHour=new Date().getHours();repaint()}},30000)
+function syncClock(){
+ const forest=!config.paused&&config.id==='forest'?config.options:null
+ watchSeason(forest,syncClock)
+ if(!config.id||config.paused)return
+ if(currentHour!==new Date().getHours()||(forest&&draw?.season!==forestSeason(forest)))repaint()
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncClock()})
+setInterval(()=>{if(currentHour!==new Date().getHours())syncClock()},30000)
 </script>

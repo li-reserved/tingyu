@@ -55,12 +55,12 @@ function mountPool(root,duel){
  const symbol=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+symbols[k]+'"/></svg>'
  root.innerHTML='<div class="clubBar"><h1><i>8</i>台球</h1><div class="clubTools">'+
   '<button id="soundBtn"></button><button id="rulesBtn">'+symbol('rules')+'玩法</button><button id="rackBtn">'+symbol('reset')+'重开</button></div></div>'+
-  '<div id="playMat"><div id="tableFrame"><canvas id="poolBoard"></canvas><canvas id="poolLive" tabindex="0" aria-label="台球桌，移动鼠标瞄准，拖动蓄力，松开出杆。也可以用左右键和空格。"></canvas></div></div>'+
+  '<div id="playMat"><div id="tableFrame"><canvas id="poolBoard"></canvas><canvas id="poolLive" tabindex="0" aria-label="台球桌，移动鼠标瞄准，原地按住蓄力，松开出杆。"></canvas></div></div>'+
   '<div class="clubFoot"><div id="poolStats"></div><div id="poolHint" aria-live="polite"></div>'+
   '<div id="powerBox"><span>力度</span><div><i></i></div><output>0%</output></div></div>'+
   '<dialog id="poolDialog"></dialog>'
  const canvas=$('poolLive'),mat=$('playMat'),frameBox=$('tableFrame'),artist=poolArtist($('poolBoard'),canvas),dialog=$('poolDialog')
- let theta=0,power=0,drag=null,space=null,hand=null,drops=[],strike=null,raf=0,last=0,acc=0,audio,lastHit=0
+ let theta=0,power=0,space=null,hand=null,drops=[],strike=null,raf=0,last=0,acc=0,audio,lastHit=0
  const cueBall=()=>game.balls.find(b=>!b.n)
  const moving=()=>game.shot||strike
  function save(){
@@ -105,7 +105,7 @@ function mountPool(root,duel){
   const hint=$('poolHint')
   hint.textContent=g.winner!==null?(duel?'玩家 '+(g.winner+1)+' 获胜':'清台成功'):moving()?'球在滚动…':
    g.hand?(g.reason?g.reason+' · ':'')+(duel?'玩家 '+(turn+1)+' ':'')+'点击空位放置白球':
-   drag||space!==null?'松开出杆 · Esc 取消':(g.reason?g.reason+' · ':'')+(duel?'玩家 '+(turn+1)+' 击球':'移动瞄准 · 按住拖动蓄力 · 松开出杆')
+   space!==null?'松开出杆 · 拖动取消':(g.reason?g.reason+' · ':'')+(duel?'玩家 '+(turn+1)+' 击球':'移动瞄准 · 原地按住蓄力 · 松开出杆')
  }
  function draw(kick=0){
   artist.draw(game,theta,power,hand,drops,kick)
@@ -122,7 +122,7 @@ function mountPool(root,duel){
  function loop(now){
   raf=0
   const dt=last?Math.min(.08,(now-last)/1000):0;last=now
-  if(space!==null)power=Math.max(0,Math.min(1,(now-space)/1050))
+  if(space!==null)power=Math.max(0,Math.min(1,(now-space-100)/1050))
   if(strike){
    const q=Math.max(0,(now-strike.time)/95)
    if(q<1){draw((power+.065)*q*q);schedule();return}
@@ -140,14 +140,14 @@ function mountPool(root,duel){
   else {last=0;if(game.winner!==null)showDialog('win')}
  }
  function release(){
-  drag=null;space=null
+  space=null
   if(power>=.014)strike={time:performance.now()}
   else power=0
   hud();draw();schedule()
  }
  function cancel(){
-  if(!drag&&space===null)return
-  drag=null;space=null;power=0;hud();draw()
+  if(space===null)return
+  space=null;power=0;hud();draw()
  }
  function point(e){
   const b=canvas.getBoundingClientRect()
@@ -158,40 +158,34 @@ function mountPool(root,duel){
   if(!b||Math.hypot(p.y-b.y,p.x-b.x)<4)return
   theta=Math.atan2(p.y-b.y,p.x-b.x)
  }
- function pull(p){
-  const dx=drag.x-p.x,dy=drag.y-p.y,d=Math.hypot(dx,dy)
-  if(drag.fromWhite&&d>2)theta=Math.atan2(dy,dx)
-  power=Math.min(1,d/160)
- }
  const canPlay=()=>!moving()&&!dialog.open&&game.winner===null
- listen(canvas,'contextmenu',e=>{e.preventDefault();cancel()})
+ listen(document,'cancelStroke',cancel)
  listen(canvas,'pointerdown',e=>{
-  if(!canPlay()||space!==null||drag||e.button!==0)return
-  e.preventDefault();canvas.focus({preventScroll:true});prime()
+  if(!canPlay()||space!==null||e.button!==0)return
+  e.preventDefault();prime()
   const p=point(e)
-  if(game.hand){
-   if(P.place(game,p.x,p.y)){hand=null;save();hud();draw()}
-   return
-  }
-  const c=cueBall(),fromWhite=Math.hypot(c.x-p.x,c.y-p.y)<P.R*1.45
-  if(!fromWhite)aimAt(p)
-  drag={...p,id:e.pointerId,fromWhite}
-  canvas.setPointerCapture(e.pointerId)
-  hud();draw()
+  if(game.hand){hand=p;draw();return}
+  aimAt(p)
+  space=performance.now();hud();schedule()
  })
  listen(canvas,'pointermove',e=>{
   if(!canPlay()||space!==null)return
   const p=point(e)
   if(game.hand)hand=p
-  else if(drag){if(e.pointerId!==drag.id)return;pull(p)}
   else aimAt(p)
   draw()
  })
- listen(canvas,'pointerleave',()=>{if(game.hand){hand=null;draw()}})
  listen(canvas,'pointerup',e=>{
-  if(drag?.id===e.pointerId){pull(point(e));release()}
+  if(!canPlay())return
+  const p=point(e)
+  if(game.hand){
+   if(P.place(game,p.x,p.y)){hand=null;save();hud();draw()}
+   return
+  }
+  if(space===null)return
+  power=Math.max(0,Math.min(1,(performance.now()-space-100)/1050))
+  release()
  })
- for(const k of ['pointercancel','lostpointercapture'])listen(canvas,k,cancel)
  listen(window,'blur',cancel)
  listen(document,'visibilitychange',()=>{
   cancel();last=0
@@ -199,20 +193,6 @@ function mountPool(root,duel){
   else if(game.winner!==null&&!dialog.open)showDialog('win')
   else if(moving()||drops.length)schedule()
  })
- listen(window,'keydown',e=>{
-  if(dialog.open||e.ctrlKey||e.metaKey||e.altKey)return
-  if(e.key==='Escape'&&(drag||space!==null)){cancel();e.preventDefault();e.stopImmediatePropagation();return}
-  if(!canPlay()||game.hand||drag)return
-  if(e.code==='Space'&&e.target.closest?.('button:focus-visible'))return
-  if(e.code==='Space'){
-   e.preventDefault()
-   if(!e.repeat&&space===null){prime();space=performance.now();hud();schedule()}
-  }
-  if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&space===null){
-   e.preventDefault();theta+=(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?.001:.009);draw()
-  }
- })
- listen(document,'keyup',e=>{if(e.code==='Space'&&space!==null){e.preventDefault();power=Math.min(1,(performance.now()-space)/1050);release()}})
  function reset(){
   game=P.rack(duel);strike=null;power=theta=acc=last=0;hand=null;drops=[]
   save();hud();draw()
@@ -222,7 +202,7 @@ function mountPool(root,duel){
   cancel();cancelAnimationFrame(raf);raf=0;last=0
   const rules=kind==='rules',won=kind==='win'
   let title=rules?(duel?'双人八球':'单人练习'):won?(duel?'玩家 '+(game.winner+1)+' 获胜':'清台成功'):'重新开局？'
-  let copy=rules?'<p>移动鼠标瞄准，在目标方向按住并拖动，拉得越远力度越大，松开出杆。也可以直接从白球反向拉杆。白线标示碰撞位置，金线预估目标球走向。</p><p>用 ← → 微调，按住 Shift 可更精细。按住空格蓄力，松开击球。蓄力时按 Esc 取消。</p>'+
+  let copy=rules?'<p>移动鼠标瞄准，原地按住鼠标左键蓄力，按得越久力度越大，松开出杆。白线标示碰撞位置，金线预估目标球走向。</p><p>拖动会取消蓄力，保留桌面框选操作。点击「退出游戏」或关闭汀屿里的游戏开关可恢复壁纸。</p>'+
    (duel?'<p>两人轮流操作。首次有效进球分全色（1–7）与花色（9–15），进己方球可连杆。打完本组后再单独打进黑 8 获胜，提前进黑 8 或进黑 8 时犯规判负。</p><p>白球落袋、先碰错球、未碰球，或碰球后既未进球也未碰库均为犯规。对手可点击空位放白球。</p>':
     '<p>用尽量少的杆数打进全部 15 颗球，顺序不限。白球落袋后点击空位重新放球。</p>'):
     '<p>'+(won?(game.reason?game.reason+' · ':'')+'本局共 '+game.shots+' 杆。':'当前球局会被替换，另一种玩法的进度不变。')+'</p>'

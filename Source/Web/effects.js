@@ -8,6 +8,8 @@ const dayHours=[['start','日出',6,0,11,1,'时'],['end','日落',18,12,23,1,'�
 const shoreSettings=[['anchor','桌面沙洲',1,['关闭','与海岸相连','只生成岛屿']],range('沙洲大小'),pct('bend','岸线曲折',65,150),['shoal','透明浅滩',135,0,300,5,'px'],['depth','浅海宽度',390,50,700,10,'px'],pct('surf','海浪速度',90,250),toggle('foam','浪花'),count('palms','椰树',4,10),count('boats','皮划艇',2,4),count('birds','海鸟',4,8),toggle('fly','飞鸟经过图标',0)]
 const clouds=[range('云团大小'),pct('cover','云朵密度',35,100),pct('wind','云朵速度',100,300)]
 const trees=[range('林间空地'),pct('density','树木密度',100,180),['size','树木大小',100,45,160,5,'%'],pct('wind','风力',100,300),count('birds','小鸟',5,12)]
+const forestSeasons=['跟随季节','春日','秋林','冬雪','季节循环']
+const seasonMinutes=[5,15,30,60,180]
 const cityControls=[range('广场大小'),pct('density','建筑密度',95,100),['size','建筑大小',100,55,150,5,'%'],count('canals','运河',1,2),pct('traffic','车船速度',100),count('walkers','行人',26,70)]
 const flakes=[count('snowfall','雪花数量',108,260),pct('wind','风力',70),pct('size','雪花大小',100)]
 const banks=initial=>[['anchor','图标与小组件下方',initial,['关闭','云团','沙洲']],['anchorSize','扩展范围',100,50,200,5,'%']]
@@ -17,7 +19,7 @@ const effects={
  waves:[...banks(1),...clouds.map(a=>a[0]==='cover'?pct('cover','海上的云',10,100):a),count('boats','帆船',1,5),count('yachts','游艇',1,3),count('birds','海鸟',4,8)],
  pond:[range('开阔水面'),pct('density','荷叶密度',95),count('fish','锦鲤',10,20),pct('flower','荷花比例',35,100),pct('ripples','水面涟漪',90)],
  lake:[range('草岸宽度'),count('ducks','水鸭家庭',2,4),pct('bend','湖岸曲折',75,150),pct('surf','水面流动',65),pct('cover','云朵倒影',30,100),pct('wind','云朵速度',70,300)],
- forest:[['season','季节',1,['跟随季节','春夏','秋林','冬雪','随机']],daytime,...dayHours,...trees],pink:trees,
+ forest:[['season','季节',1,forestSeasons],['seasonInterval','换季间隔',2,seasonMinutes.map(m=>m<60?m+' 分钟':m/60+' 小时')],daytime,...dayHours,...trees],pink:trees,
  field:[toggle('anchor','图标与小组件下生成云团'),range('贴地云团大小'),pct('cover','飘云密度',35,100),pct('wind','云朵速度',100,300),['kite','放风筝',1,['隐藏','男孩']],toggle('cat','小猫')],
  sky:[...banks(1),daytime,...dayHours,...clouds.map(a=>a[0]==='cover'?pct('cover','天上的云',15,100):a),count('birds','飞鸟',2,8),['plane','小飞机',1,['隐藏','偶尔','经常']],toggle('moon','月亮'),pct('stars','星光大小',100,300)],
  ink:cityControls,metro:cityControls.filter(v=>!['canals','walkers'].includes(v[0])),

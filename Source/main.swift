@@ -11,6 +11,7 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
     var ui:WKWebView!
     var status:NSStatusItem!
     var walls=[Wallpaper]()
+    lazy var backdrop=MenuBackdrop(folder:storage.deletingLastPathComponent().appendingPathComponent("MenuBar"))
     var coords=[DesktopItem]()
     var widgets=[CGRect]()
     var lastLayout=""
@@ -37,6 +38,7 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
             for f in state.files {library[f.id]=f.info()}
         }
         #endif
+        backdrop.failure = {[weak self] text in self?.toast(text)}
         menus()
         #if !TESTING
         Timer.scheduledTimer(withTimeInterval:3600,repeats:true){[weak self] _ in
@@ -52,14 +54,17 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
         panel.minSize=NSSize(width:840,height:590)
         panel.center();panel.delegate=self
         loadPanel()
+        let savedScreen=NSScreen.screens.first{screenKey($0)==state.gameDisplay}
+        let startScreen=CommandLine.arguments.contains("--desktop-game") ? NSScreen.screens.first:savedScreen
         #if !TESTING
-        if !CommandLine.arguments.contains("--background"){show()}
+        if startScreen==nil && !CommandLine.arguments.contains("--background"){show()}
         #endif
         NotificationCenter.default.addObserver(self,selector:#selector(screensChanged),name:NSApplication.didChangeScreenParametersNotification,object:nil)
         let nc=NSWorkspace.shared.notificationCenter
         nc.addObserver(self,selector:#selector(sleep),name:NSWorkspace.screensDidSleepNotification,object:nil)
         nc.addObserver(self,selector:#selector(wake),name:NSWorkspace.screensDidWakeNotification,object:nil)
         rebuild()
+        if let screen=startScreen {game=DesktopGame(self,screen:screen)}
         timer=Timer.scheduledTimer(withTimeInterval:0.9,repeats:true){[weak self] _ in self?.refresh()}
         if CommandLine.arguments.contains("--check-layout"){
             for delay in [3.0,10.0,25.0] {
@@ -109,8 +114,7 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
     func statusMenu(){
         let m=NSMenu()
         m.addItem(withTitle:"打开汀屿",action:#selector(show),keyEquivalent:"").target=self
-        m.addItem(withTitle:game==nil ? "游戏模式 · 桌面台球":"返回桌面台球",action:#selector(openGame),keyEquivalent:"").target=self
-        if game != nil {m.addItem(withTitle:"退出游戏，恢复桌面",action:#selector(closeGame),keyEquivalent:"").target=self}
+        m.addItem(withTitle:game==nil ? "开启台球壁纸":"关闭游戏模式，恢复壁纸",action:#selector(openGame),keyEquivalent:"").target=self
         if game==nil && !state.id.isEmpty{
             let opts=state.options?[state.id]
             if !state.paused && growthIDs.contains(state.id) && opts?["growth"] != 0 {
@@ -128,12 +132,11 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
             w.web?.evaluateJavaScript("replayDesktop()")
         }
     }
-    @objc func closeGame(){game?.exitGame()}
     @objc func openGame(){
-        if let game {game.present();return}
+        if let game {game.exitGame();return}
         let underPointer=NSScreen.screens.first{NSMouseInRect(NSEvent.mouseLocation,$0.frame,false)}
         guard let screen=(panel.isVisible ? panel.screen:underPointer) ?? NSScreen.main else{return}
-        game=DesktopGame(self,screen:screen)
+        game=DesktopGame(self,screen:screen,dismissLibrary:panel.isVisible)
         statusMenu()
     }
     private var releasePanel:DispatchWorkItem?
@@ -166,21 +169,22 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
         DispatchQueue.main.asyncAfter(deadline:.now()+2,execute:task)
     }
     @objc func show(){
-        game?.exitGame()
         loadPanel()
         NSApp.activate(ignoringOtherApps:true)
         panel.makeKeyAndOrderFront(nil)
         if uiLoaded { refresh() }
     }
-    func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool{if let game {game.present()}else{show()};return true}
+    func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool{show();return true}
     @objc func togglePause(){state.paused.toggle();refresh();save();js("setDesktopPause("+json(state.paused)+")")}
     @objc func restore(){state.id="";state.paused=false;rebuild();js("applied('')")}
     @objc func screensChanged(){
-        if let game {
-            if let screen=NSScreen.screens.first(where:{screenKey($0)==game.displayKey}) {game.resize(screen)}
-            else {game.exitGame()}
+        let key=game?.displayKey
+        rebuild()
+        if let key,let screen=NSScreen.screens.first(where:{screenKey($0)==key}){
+            game=DesktopGame(self,screen:screen)
         }
-        rebuild();js("state.screens=\(NSScreen.screens.count);nav()")}
+        js("state.screens=\(NSScreen.screens.count);nav()")
+    }
     @objc func sleep(){sleeping=true;refresh()}
     @objc func wake(){sleeping=false;refresh()}
     func save(){
@@ -207,6 +211,7 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
         save()
     }
     func rebuild(){
+        game?.finish()
         for w in walls {w.close()}
         walls=[]
         if state.id.hasPrefix("file-") && !(state.current.map{ FileManager.default.isReadableFile(atPath:$0.path) } ?? false) {
@@ -216,6 +221,10 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
         if !state.id.isEmpty {
             for screen in NSScreen.screens.prefix(state.multi ? NSScreen.screens.count:1) {
                 let wall=Wallpaper(screen:screen,settings:state)
+                wall.onBackdrop = {[weak self] wall in
+                    guard let self,self.state.menuWallpaper==true,self.walls.contains(where:{$0===wall}) else{return}
+                    self.backdrop.sync(wall,dim:self.state.wallpaperDim)
+                }
                 wall.onFailure = {[weak self] message in
                     self?.restore();self?.toast(message)
                 }
@@ -223,14 +232,15 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
             }
             refresh()
         }
+        let enabled = state.menuWallpaper==true ? walls.filter{$0.kind=="builtIn"}.map(\.displayKey) : []
+        backdrop.restore(except:Set(enabled))
         save()
     }
     func rotateIfNeeded(){
         let delays=[0,300,900,1800,3600,7200,21600]
         guard game==nil,let i=state.interval,delays.indices.contains(i),i>0,!sleeping,!state.paused,state.current==nil,
               Date().timeIntervalSince(rotationStart)>=Double(delays[i]),themes.count>1 else{return}
-        let favorites=themes.filter{state.favs.contains($0)}
-        let pool=favorites.count>=2 ? favorites:themes
+        let pool=state.rotationPool(themes)
         guard let id=pool.filter({$0 != state.id}).randomElement() else{return}
         rotationStart=Date()
         state.id=id;switchWallpaper();js("rotateTo("+json(id)+")")
@@ -261,9 +271,9 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
         if value != lastLayout {lastLayout=value;js("receiveLayout("+value+")")}
     }
     func refresh(){
-        guard !walls.isEmpty || panel.isVisible || (ui != nil && !uiLoaded) else{return}
-        syncLayout()
-        if state.icons && !sleeping && (!state.paused || panel.isVisible) && (!walls.isEmpty || panel.isVisible) && Date().timeIntervalSince(previousTime)>0.78 {readIcons()}
+        guard game != nil || !walls.isEmpty || panel.isVisible || (ui != nil && !uiLoaded) else{return}
+        syncLayout();game?.layout()
+        if state.icons && !sleeping && (!state.paused || panel.isVisible || game != nil) && (!walls.isEmpty || panel.isVisible || game != nil) && Date().timeIntervalSince(previousTime)>0.78 {readIcons()}
         guard !walls.isEmpty else{return}
         rotateIfNeeded()
         let frames=(state.auto || state.maximized==true) && !sleeping && !state.paused ? windowFrames():[]
@@ -309,16 +319,18 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!){
         let data=try! JSONEncoder().encode(state)
         var obj=try! JSONSerialization.jsonObject(with:data) as! [String:Any]
+        obj["gameMode"]=game != nil
         obj["screens"]=NSScreen.screens.count
         obj["files"]=files
         obj["widgets"]=state.widgets ?? true
         obj["decorations"]=state.decorations ?? true
         obj["fluid"]=state.fluid ?? false
         obj["autoUpdates"]=updates.enabled
+        obj["menuWallpaper"]=state.menuWallpaper ?? false
         obj["layouts"]=layouts()
         uiLoaded=true
         #if !TESTING
-        if !panel.isVisible && CommandLine.arguments.contains("--background"){schedulePanelRelease()}
+        if !panel.isVisible && (game != nil || CommandLine.arguments.contains("--background")){schedulePanelRelease()}
         #endif
         js("receive("+json(obj)+")")
         if !pending.isEmpty {toast(pending);pending=""}
@@ -367,13 +379,21 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
             }
         case "apply":
             guard let id=v as? String else{return}
-            rotationStart=Date();state.id=id;state.paused=false;switchWallpaper()
+            game?.finish()
+            rotationStart=Date();state.id=id;state.paused=false;switchWallpaper();js("applied("+json(id)+")")
             if !state.id.isEmpty {toast("已应用到 \(walls.count) 台显示器")}
             return
         case "favs":state.favs=v as? [String] ?? []
-        case "multi":state.multi=b;switchWallpaper();return
+        case "rotationIDs":state.rotationIDs=v as? [String]
+        case "multi":game?.finish();state.multi=b;switchWallpaper();return
         case "auto":state.auto=b
-        case "openGame":openGame();return
+        case "menuWallpaper":
+            state.menuWallpaper=b
+            if !b {
+                walls.forEach{$0.window.refreshMenuMaterial()}
+                backdrop.restore()
+            }
+        case "gameMode":if b != (game != nil){openGame()};return
         case "growthThemes":growthIDs=Set(v as? [String] ?? []);statusMenu();return
         case "catalog":themes=v as? [String] ?? [];return
         case "interval":state.interval=v as? Int;rotationStart=Date()
@@ -402,6 +422,7 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
     }
     func applicationWillTerminate(_ notification:Notification){
         timer?.invalidate();walls.forEach{$0.close()}
+        backdrop.restore()
     }
 }
 let app=NSApplication.shared

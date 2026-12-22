@@ -33,7 +33,8 @@ function syncInfo(){
  }
 }
 function desktopSettings(toggle){
- return '<div class="group">'+toggle('icons','适配文件和文件夹','读取 Finder 图标坐标和类型。自动排列时缺失的位置按网格估算，不读取文件名或内容。')+toggle('widgets','适配桌面小组件','按组件的实际边界生成云团、沙洲或林间空地。相邻的区域会自然连接。')+toggle('decorations','在图标旁生成装饰','可用空间足够时，在海滩、荷塘、林地和地图上生成栈桥、荷花、营灯或港口。')+'<div class="row"><div><b>屏幕布局</b><small id="layoutStatus"></small></div><div class="spacer"></div><button class="tool" onclick="openLayout()">校准桌面布局</button></div></div>'
+ const backdrop=typeof state.menuWallpaper==='boolean'?toggle('menuWallpaper','菜单栏跟随壁纸','将内置场景的一帧用作系统底图。换季后同步，关闭或退出时恢复原图。'):''
+ return '<div class="group">'+backdrop+toggle('icons','适配文件和文件夹','读取 Finder 图标坐标和类型。自动排列时缺失的位置按网格估算，不读取文件名或内容。')+toggle('widgets','适配桌面小组件','按组件的实际边界生成云团、沙洲或林间空地。相邻的区域会自然连接。')+toggle('decorations','在图标旁生成装饰','可用空间足够时，在海滩、荷塘、林地和地图上生成栈桥、荷花、营灯或港口。')+'<div class="row"><div><b>屏幕布局</b><small id="layoutStatus"></small></div><div class="spacer"></div><button class="tool" onclick="openLayout()">校准桌面布局</button></div></div>'
 }
 // A calibration dialog has its own display selection. Cancelling it must
 // leave the preview (and any dragged demo items) on the original display.

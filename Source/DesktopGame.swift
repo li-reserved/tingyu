@@ -1,56 +1,83 @@
 import Cocoa
 @preconcurrency import WebKit
 
-// The active game receives keyboard input. On app switch it sits immediately
-// above desktop icons, below ordinary windows. Never modify Finder preferences.
-final class TableWindow:NSWindow {
-    override var canBecomeKey:Bool {true}
-    override var canBecomeMain:Bool {true}
-}
-final class DesktopGame:NSObject,NSWindowDelegate,WKScriptMessageHandler,WKNavigationDelegate {
-    let window:TableWindow
+// Render inside the wallpaper's existing view hierarchy. Finder remains above
+// the entire surface, including the controls. No foreground window or key focus.
+final class DesktopGame:NSObject,WKScriptMessageHandler,WKNavigationDelegate {
+    let wall:Wallpaper
     let web:WKWebView
     let displayKey:String
+    private let temporary:Bool
+    private let dismissLibrary:Bool
     private let page=assets.appendingPathComponent("game.html")
     private weak var owner:Tingyu?
-    private var closing=false,loaded=false
-    init(_ app:Tingyu,screen:NSScreen){
+    private var timer:Timer?
+    private var lastLayout=""
+    private var lastPoint:CGPoint?
+    private var pressed=false,tracking=false,ready=false,closing=false,onDesktop=false
+    private var lastWindow=0,desktopHit=false
+    init(_ app:Tingyu,screen:NSScreen,dismissLibrary:Bool=false){
+        self.dismissLibrary=dismissLibrary
         owner=app
-        displayKey=screenKey(screen)
-        window=TableWindow(contentRect:screen.frame,styleMask:.borderless,backing:.buffered,defer:false)
+        let key=screenKey(screen)
+        displayKey=key
+        let existing=app.walls.first{$0.displayKey==key}
+        temporary=existing==nil
+        wall=existing ?? Wallpaper(screen:screen,settings:Settings(),blank:true)
         let config=WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        web=WKWebView(frame:.zero,configuration:config)
+        config.mediaTypesRequiringUserActionForPlayback=[]
+        web=WKWebView(frame:wall.root.bounds,configuration:config)
         super.init()
-        window.isReleasedWhenClosed=false
-        window.hasShadow=false
-        window.title="汀屿 · 桌面台球"
-        window.backgroundColor=NSColor(calibratedRed:0.063,green:0.114,blue:0.125,alpha:1)
-        window.animationBehavior = .none
-        window.collectionBehavior=[.moveToActiveSpace,.stationary,.fullScreenNone]
-        window.delegate=self
-        window.contentView=NSView()
-        window.contentView?.addSubview(web)
-        resize(screen)
+        wall.root.addSubview(web)
         web.navigationDelegate=self
         web.configuration.userContentController.add(self,name:"app")
         web.loadFileURL(page,allowingReadAccessTo:assets)
     }
-    func resize(_ screen:NSScreen){
-        window.setFrame(screen.frame,display:true)
-        web.frame=screen.visibleFrame.offsetBy(dx:-screen.frame.minX,dy:-screen.frame.minY)
+    func layout(){
+        guard let app=owner,ready else{return}
+        let b=wall.bounds,a=wall.workArea
+        let work=["left":(a.minX-b.minX)/b.width,"top":(a.minY-b.minY)/b.height,"width":a.width/b.width,"height":a.height/b.height]
+        let s=app.state
+        let zones=sceneGeometry(b,s.icons ? app.coords:[],app.widgets,s.margins?[displayKey] ?? [],s.gridAdjust?[displayKey] ?? [:])
+        let signature=json(zones)
+        if lastLayout != signature {
+            lastLayout=signature
+            web.evaluateJavaScript("fitDesktop("+json(work)+","+signature+")")
+        }
     }
-    func present(){
-        guard !closing && loaded else{return}
-        window.level = .normal
-        NSApp.activate(ignoringOtherApps:true)
-        window.makeKeyAndOrderFront(nil)
-        window.makeFirstResponder(web)
+    // Only sample the left button over this display's exposed desktop. Never
+    // install global event hooks or read keyboard input from other apps.
+    private func sample(){
+        guard let app=owner,!closing,!app.sleeping else{return}
+        let p=NSEvent.mouseLocation
+        let down=NSEvent.pressedMouseButtons & 1 != 0
+        let changed=pressed != down
+        guard changed || p != lastPoint else{return}
+        lastPoint=p;pressed=down
+        if down && !changed && !tracking{return}
+        let frame=wall.window.frame
+        let n=frame.contains(p) ? NSWindow.windowNumber(at:p,belowWindowWithWindowNumber:0):0
+        if n != lastWindow || changed {
+            lastWindow=n;desktopHit=false
+            if n>0,let list=CGWindowListCopyWindowInfo(.optionIncludingWindow,CGWindowID(n)) as? [[String:Any]],
+               let win=list.first,let level=win[kCGWindowLayer as String] as? Int,
+               level==Int(CGWindowLevelForKey(.desktopIconWindow)),
+               let pid=win[kCGWindowOwnerPID as String] as? pid_t {
+                desktopHit=NSRunningApplication(processIdentifier:pid)?.bundleIdentifier=="com.apple.finder"
+            }
+        }
+        guard desktopHit else{
+            if onDesktop{web.evaluateJavaScript("desktopPointer('cancel',0,0)");tracking=false;onDesktop=false}
+            return
+        }
+        onDesktop=true
+        if changed && !down && !tracking{return}
+        if changed{tracking=down}
+        let kind=changed ? (down ? "down":"up"):"move"
+        let x=(p.x-frame.minX)/frame.width,y=(frame.maxY-p.y)/frame.height
+        web.evaluateJavaScript("desktopPointer('\(kind)',\(x),\(y))")
     }
-    func windowDidResignKey(_ notification:Notification){
-        if !closing {window.level=NSWindow.Level(rawValue:Int(CGWindowLevelForKey(.desktopIconWindow))+1)}
-    }
-    func windowShouldClose(_ sender:NSWindow)->Bool {exitGame();return false}
     func exitGame(){
         guard !closing else{return}
         closing=true
@@ -61,14 +88,15 @@ final class DesktopGame:NSObject,NSWindowDelegate,WKScriptMessageHandler,WKNavig
     }
     func finish(failed:Bool=false){
         guard let app=owner,app.game===self else{return}
-        closing=true
+        closing=true;timer?.invalidate()
         web.configuration.userContentController.removeScriptMessageHandler(forName:"app")
-        web.navigationDelegate=nil;web.stopLoading()
-        window.delegate=nil;window.orderOut(nil);window.close()
-        app.game=nil
+        web.navigationDelegate=nil;web.stopLoading();web.removeFromSuperview()
+        if temporary{wall.close()}
+        app.game=nil;app.state.gameDisplay=nil
         app.rotationStart=Date()
-        app.statusMenu();app.refresh()
-        if failed {app.show();app.toast("桌面游戏未能启动，已恢复壁纸。")}
+        app.js("gameMode(false)")
+        app.save();app.refresh()
+        if failed {app.show();app.toast("未能载入台球壁纸，已恢复原壁纸。")}
     }
     func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage){
         guard let app=owner,app.game===self,message.frameInfo.isMainFrame,message.webView===web,
@@ -83,15 +111,32 @@ final class DesktopGame:NSObject,NSWindowDelegate,WKScriptMessageHandler,WKNavig
     }
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!){
         guard let app=owner else{return}
-        web.callAsyncJavaScript("startGame(save);return true",
-          arguments:["save":app.state.arcade ?? ""],in:nil,in:.page){[weak self] result in
+        web.callAsyncJavaScript("startGame(save);return true",arguments:["save":app.state.arcade ?? ""],in:nil,in:.page){[weak self] result in
             guard let self,app.game===self,!self.closing else{return}
-            guard case .success(let ready)=result,ready as? Bool==true else{self.finish(failed:true);return}
-            app.panel.orderOut(nil)
-            app.schedulePanelRelease()
-            self.loaded=true
-            self.present()
-            app.refresh()
+            guard case .success=result else{self.finish(failed:true);return}
+            self.ready=true
+            self.layout()
+            self.pressed=NSEvent.pressedMouseButtons & 1 != 0
+            self.timer=Timer.scheduledTimer(withTimeInterval:1.0/40,repeats:true){[weak self] _ in self?.sample()}
+            app.state.gameDisplay=self.displayKey;app.save()
+            app.js("gameMode(true)");app.refresh()
+            if self.dismissLibrary && app.panel.isVisible && app.panel.attachedSheet==nil {
+                app.panel.orderOut(nil)
+                app.schedulePanelRelease()
+            }
+            #if LOCAL_DEVELOPMENT
+            if CommandLine.arguments.contains("--check-desktop-game"){
+                DispatchQueue.main.asyncAfter(deadline:.now()+3){ [weak self] in
+                    guard let self,app.game===self else{return}
+                    let w=self.wall.window
+                    print("On wallpaper:",self.web.window===w,"below icons:",w.level.rawValue<Int(CGWindowLevelForKey(.desktopIconWindow)),"click-through:",w.ignoresMouseEvents,"visible:",w.isVisible,"library:",app.panel.isVisible,"primary:",w.screen==NSScreen.screens.first)
+                    self.web.evaluateJavaScript("""
+                        (()=>{const c=$('poolLive'),b=c.getBoundingClientRect(),g=$('gameRoom').getBoundingClientRect()
+                        return [c.width,c.height,b.width>300&&b.left>=g.left&&b.right<=g.right+1,document.hidden,protectedAreas.length]})()
+                        """){v,e in print("Canvas pixels, fit, hidden, exclusions:",v ?? "nil",e ?? "");fflush(stdout)}
+                }
+            }
+            #endif
         }
     }
     func webViewWebContentProcessDidTerminate(_ webView:WKWebView){finish(failed:true)}

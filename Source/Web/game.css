@@ -1,16 +1,16 @@
-body.deskGame{padding:0;background:#101d20;--bar:clamp(60px,7.6vh,84px);--inset:clamp(18px,2.5vw,64px)}
+body.deskGame{padding:0;background:radial-gradient(ellipse at 48% 42%,#274944,#132728 62%,#0c1d20);--bar:clamp(60px,7.6vh,84px);--inset:clamp(18px,2.5vw,64px)}
 #gameRoom{
  --gold:#f6d799;--sub:#abbbba;--lineGame:#ffffff24;
- flex:1;min-height:0;position:relative;color:#f5f6f1;isolation:isolate;
- background:radial-gradient(ellipse at 49% 32%,#243e3c,#132728 58%,#101d20 98%);
+ width:100%;height:100%;position:absolute;color:#f5f6f1;isolation:isolate;
+
  padding:0;overflow:hidden
 }
-#gameView{position:absolute;inset:0;display:grid;grid-template-rows:var(--bar) minmax(0,1fr) var(--bar)}
+#gameView{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:var(--bar) minmax(0,1fr) var(--bar)}
 .clubBar,.clubFoot,.clubBar h1,.clubTools,.clubTools button,#poolStats,#powerBox,#gameModes,.player{display:flex;align-items:center}
 .clubBar,.clubFoot{justify-content:space-between;padding:0 var(--inset);position:relative}
 .clubBar h1{font-size:19px;font-weight:600;gap:10px;letter-spacing:2px}
 .clubBar h1 i{border:1px solid #b6995d;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;font:bold 14px Arial;color:#20211c;letter-spacing:0;background:radial-gradient(circle,var(--gold) 0 46%,transparent 48%);box-shadow:inset 0 0 0 3px #e9ba650d}
-.clubTools{gap:7px;margin-right:122px}
+.clubTools{gap:7px;margin-right:93px}
 .clubTools button{font-size:12px;border-radius:8px;height:31px;padding:0 10px;gap:6px;color:#deebe7}
 .clubTools button:hover,#gameModes button:hover{background:#ffffff14;color:#fff}
 #soundBtn[aria-pressed=true]{color:var(--gold)}
@@ -18,7 +18,7 @@ body.deskGame{padding:0;background:#101d20;--bar:clamp(60px,7.6vh,84px);--inset:
 #gameModes{position:absolute;top:calc(var(--bar)/2);left:50%;transform:translate(-50%,-50%);padding:3px;background:#08161688;box-shadow:inset 0 0 0 1px #ffffff17;border-radius:12px;z-index:2}
 #gameModes button{font-size:13px;color:#b7c7c2;border-radius:9px;height:30px;min-width:98px;padding:0 14px}
 #gameModes button[aria-pressed=true]{background:#ffe1a8;color:#33281a;font-weight:650;box-shadow:0 1px 4px #020e0d42}
-#playMat{margin:0 clamp(12px,2.2vw,34px);min-height:0;display:grid;place-items:center;grid-template:100% / 100%}
+#playMat{min-width:0;margin:0 clamp(12px,2.2vw,34px);min-height:0;display:grid;place-items:center;grid-template:100% / 100%}
 #tableFrame{aspect-ratio:1120/620;position:relative;min-height:0}
 #tableFrame canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #poolBoard{filter:drop-shadow(0 9px 10px #0209088c)}
@@ -73,3 +73,19 @@ body.deskGame{padding:0;background:#101d20;--bar:clamp(60px,7.6vh,84px);--inset:
  #poolHint{font-size:11px}
  #poolStats{gap:8px}
 }
+
+.narrow #gameModes{left:39%}
+.narrow .clubTools{gap:0;margin-right:82px}
+.narrow .clubTools button{padding:0 6px}
+.narrow #gameModes button{min-width:72px;padding:0 5px;font-size:12px}
+.narrow .clubBar,.narrow .clubFoot{padding:0 12px}
+.narrow #leaveGame{right:12px}
+.narrow #poolHint{font-size:11px}
+.narrow #powerBox div{width:60px}
+.small .clubBar h1,.small #powerBox div{display:none}
+.small #gameModes{left:10px;transform:translateY(-50%)}
+.small .clubBar{justify-content:flex-end}
+.small #poolStats{gap:5px}
+
+#gameRoom button.deskHover{box-shadow:0 0 0 2px #ffdc89aa}
+#poolDialog{position:fixed;inset:auto;top:var(--midY,50%);left:var(--midX,50%);transform:translate(-50%,-50%);margin:0}

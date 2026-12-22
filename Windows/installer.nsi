@@ -10,18 +10,18 @@ SetCompressor zlib
 !define MUI_ICON "${BUILD}/stage/resources/app/Tingyu.ico"
 !define MUI_UNICON "${BUILD}/stage/resources/app/Tingyu.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "欢迎安装汀屿 4.10.1"
+!define MUI_WELCOMEPAGE_TITLE "欢迎安装汀屿 4.11.0"
 !define MUI_WELCOMEPAGE_TEXT "25 款动态壁纸与台球游戏，全部在本地运行。$\r$\n$\r$\n安装程序将为当前用户安装汀屿，并在桌面和开始菜单创建快捷方式。$\r$\n$\r$\n更新时会先关闭已运行的汀屿。"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Tingyu.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "启动汀屿"
 !define MUI_FINISHPAGE_TEXT "点击「完成」即可使用。关闭窗口后，右下角托盘图标可用于暂停、重新打开或退出。"
-Name "汀屿 4.10.1"
+Name "汀屿 4.11.0"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\Tingyu"
-VIProductVersion "4.10.1.0"
+VIProductVersion "4.11.0.0"
 VIAddVersionKey /LANG=2052 "FileDescription" "汀屿 · Windows 离线安装程序"
 VIAddVersionKey /LANG=2052 "ProductName" "汀屿"
-VIAddVersionKey /LANG=2052 "FileVersion" "4.10.1"
+VIAddVersionKey /LANG=2052 "FileVersion" "4.11.0"
 VIAddVersionKey /LANG=2052 "LegalCopyright" "Tingyu · GPLv3"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
@@ -35,7 +35,7 @@ Var Attempts
 Function .onInit
   StrCpy $AutoUpdate 0
   ReadINIStr $0 "$EXEDIR\Tingyu.update" "Update" "Version"
-  StrCmp $0 "4.10.1" 0 normal
+  StrCmp $0 "4.11.0" 0 normal
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Tingyu"
   IfFileExists "$INSTDIR\Tingyu.exe" 0 normal
   StrCpy $AutoUpdate 1
@@ -164,7 +164,7 @@ Section
   CreateShortCut "$SMPROGRAMS\汀屿.lnk" "$INSTDIR\Tingyu.exe"
   ${EndIf}
   WriteRegStr HKCU "${KEY}" "DisplayName" "汀屿"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "4.10.1"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "4.11.0"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Tingyu.exe"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

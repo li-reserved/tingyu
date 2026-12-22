@@ -205,19 +205,22 @@ int main(int argc,char** argv){
             auto s=shell(false);
             report(s,inspect((HWND)handle,s,x,y,w,h));
         }
-        else if(sscanf(line,"lowerGame %llu",&handle)==1){
-            // Keep the unfocused table above desktop icons but behind other apps.
-            // Never reparent it to Explorer: the player needs keyboard and mouse input.
-            HWND game=(HWND)handle;
-            DWORD owner=0;
-            GetWindowThreadProcessId(game,&owner);
-            auto s=shell(false);
-            HWND host=s.icons?GetAncestor(s.icons,GA_ROOT):nullptr;
-            HWND prev=host?GetWindow(host,GW_HWNDPREV):nullptr;
-            bool ok=owner==parent && prev && GetForegroundWindow()!=game &&
-                (prev==game || SetWindowPos(game,prev,0,0,0,0,
-                 SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE|SWP_NOOWNERZORDER|SWP_ASYNCWINDOWPOS));
-            puts(ok?"true":"false");
+        else if(sscanf(line,"table %d %d %d %d",&x,&y,&w,&h)==4){
+            // Forward the left button only on the exposed Explorer desktop.
+            // An application window, taskbar or widget cancels the gesture.
+            POINT p{};
+            HWND hit=nullptr;
+            if(GetCursorPos(&p)&&p.x>=x&&p.y>=y&&p.x<x+w&&p.y<y+h)hit=WindowFromPoint(p);
+            HWND view=hit?GetParent(hit):nullptr;
+            DWORD pid=0,explorer=0;
+            if(hit)GetWindowThreadProcessId(hit,&pid);
+            GetWindowThreadProcessId(GetShellWindow(),&explorer);
+            wchar_t cls[48]={};
+            if(view)GetClassNameW(view,cls,48);
+            if(pid && pid==explorer && !wcscmp(cls,L"SHELLDLL_DefView")
+                && FindWindowExW(view,nullptr,L"SysListView32",nullptr)==hit){
+                printf("[%ld,%ld,%d]\n",p.x-x,p.y-y,(GetAsyncKeyState(VK_LBUTTON)&0x8000)?1:0);
+            }else puts("null");
         }
         else if(!strncmp(line,"scan ",5))scan(line[5]=='1');
         else puts("false");

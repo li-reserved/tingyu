@@ -13,66 +13,55 @@ func smoke(_ app:Tingyu) {
         }
     }
     func checkPool(){
-        // The previous check enabled only the primary wallpaper. Start the game on that display.
         let wallpaper=app.state.id
         let primary=NSScreen.screens[0].visibleFrame
         app.panel.setFrameOrigin(NSPoint(x:primary.minX+10,y:primary.minY+10))
         app.show()
+        let frame=app.panel.frame
         func resume(){
             app.openGame()
             wait(1.1){
                 guard let game=app.game else{exit(11)}
-                run(game.web,"""
-                    const eight=gameBook.selected==='eight'
-                    document.querySelector('#gameModes [data-id=practice]').click()
-                    const saved=gameBook.practice.shots===1
-                    document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
-                    eight&&saved
-                    """){v in
+                run(game.web,"gameBook.selected==='eight' && gameBook.practice.shots===1"){v in
                     check(v as? Bool==true,"restore both games")
-                    wait(0.5){
-                        check(app.game==nil && app.state.id==wallpaper,"Escape restores desktop")
+                    app.openGame()
+                    wait(0.45){
+                        check(app.game==nil && app.state.id==wallpaper,"menu restores desktop")
                         app.restore();exit(0)
                     }
                 }
             }
         }
         run(app.ui,"$('gameSwitch').click();!$('poolLive')&&catalog.length===25"){v in
-            check(v as? Bool==true,"game leaves the wallpaper library")
+            check(v as? Bool==true,"library stays in place")
             wait(1.1){
-                guard let game=app.game,let screen=game.window.screen else{exit(10)}
-                check(game.window.isVisible && !app.panel.isVisible && game.window.frame==screen.frame && game.web.frame.size==screen.visibleFrame.size,"desktop bounds, Dock and menu")
-                check(game.window.canBecomeKey && !game.window.ignoresMouseEvents,"interactive desktop")
-                guard let wall=app.walls.first(where:{$0.displayKey==game.displayKey})?.web else{exit(12)}
-                run(wall,"config.paused"){v in check(v as? Bool==true,"covered wallpaper suspended")}
-                run(game.web,"""
-                    document.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',bubbles:true}))
-                    document.getElementById('poolLive').width>400
-                    """){v in
-                    check(v as? Bool==true,"independent game surface")
-                    wait(0.35){
-                        run(game.web,"""
-                            document.dispatchEvent(new KeyboardEvent('keyup',{code:'Space',bubbles:true}))
-                            document.querySelector('#gameModes [data-id=eight]').click()
-                            gameBook.practice.shots===1 && gameBook.selected==='eight'
-                            """){v in
-                            check(v as? Bool==true,"settle stroke on switch")
-                            wait(1.1){
-                                check(app.ui==nil && app.state.arcade?.contains("practice")==true,"library released and game saved")
-                                let other=NSWindow(contentRect:NSRect(x:120,y:120,width:200,height:90),styleMask:.titled,backing:.buffered,defer:false)
-                                other.isReleasedWhenClosed=false
-                                other.makeKeyAndOrderFront(nil)
-                                check(game.window.level.rawValue==Int(CGWindowLevelForKey(.desktopIconWindow))+1,"unfocused table moves behind other apps")
-                                other.close()
-                                app.openGame()
-                                wait(0.4){
-                                    check(game.window.level == .normal && game.window.isKeyWindow,"resume desktop game from menu")
+                guard let game=app.game,let wall=app.walls.first else{exit(10)}
+                check(!app.panel.isVisible && app.panel.frame==frame && !game.wall.window.isKeyWindow,"game hides library without opening a foreground window")
+                check(game.wall===wall && game.web.window===wall.window && wall.window.ignoresMouseEvents && !wall.window.canBecomeKey && wall.window.level.rawValue<Int(CGWindowLevelForKey(.desktopIconWindow)),"same wallpaper surface below icons")
+                check(app.state.gameDisplay==wall.displayKey && wall.stopped==true,"old background suspended")
+                run(app.ui,"$('gameSwitch').checked && $('now').innerText.includes('台球壁纸')"){v in
+                    check(v as? Bool==true,"library tracks game mode")
+                    run(game.web,"""
+                        const b=$('poolLive').getBoundingClientRect(),x=(b.x+b.width*.62)/innerWidth,y=(b.y+b.height*.5)/innerHeight
+                        desktopPointer('down',x,y)
+                        desktopPointer('move',x+.045,y)
+                        desktopPointer('up',x+.045,y)
+                        desktopPointer('down',x,y)
+                        !!$('poolLive') && !document.hidden
+                        """){v in
+                        check(v as? Bool==true,"game visible on desktop")
+                        wait(0.45){
+                            run(game.web,"""
+                                desktopPointer('up',x,y)
+                                document.querySelector('#gameModes [data-id=eight]').click()
+                                gameBook.practice.shots===1 && gameBook.selected==='eight'
+                                """){v in
+                                check(v as? Bool==true,"hold and release shoots, desktop drags do not")
+                                wait(2.0){
+                                    check(app.ui==nil && app.state.arcade?.contains("practice")==true,"game continues after panel closes")
                                     game.web.evaluateJavaScript("$('leaveGame').click()")
-                                }
-                                wait(1.1){
-                                    check(app.game==nil && !game.window.isVisible && app.state.id==wallpaper,"exit button restores desktop")
-                                    run(wall,"!config.paused"){v in
-                                        check(v as? Bool==true,"original wallpaper resumes")
+                                    wait(0.6){
+                                        check(app.game==nil && game.web.window==nil && app.state.id==wallpaper && wall.stopped==false,"exit resumes previous wallpaper")
                                         resume()
                                     }
                                 }
