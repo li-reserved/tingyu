@@ -12,44 +12,34 @@ func smoke(_ app:Tingyu) {
             next(value)
         }
     }
-    func checkIsland(){
+    func checkPool(){
         run(app.ui, """
-            document.getElementById('gameSwitch').click()
-            $('drop0').click();$('drop1').click();$('drop7').click()
-            $('build').click();apply()
-            playing && state.game.total===3 && state.game.level===1 && !document.getElementById('drop0')
-            """){ v in
-            check(v as? Bool == true,"collect shell + wood + pearl, consume materials and build a pier")
-            wait(1.6){
-                check(app.state.game?.level==1 && app.state.game?.rares==1 && app.state.game?.wood==0 && app.state.game?.shell==1,"game native bridge")
-                let data=try! JSONEncoder().encode(app.state)
-                let saved=try! JSONDecoder().decode(Settings.self,from:data)
-                check(saved.game?.cooldowns.count==8 && saved.game?.total==3,"Codable save/load")
-                guard let w=app.walls.first,let web=w.web else{exit(6)}
-                check(w.id=="island" && w.window.ignoresMouseEvents,"island as click-through wallpaper")
-                run(web,"config.options.level===1 && config.id==='island' && !!draw && wall.getContext('2d').getImageData(5,5,1,1).data[3]===255"){ v in
-                    check(v as? Bool == true,"first island frame")
-                    app.ui.reload()
-                    wait(1.45){
-                        run(app.ui,"""
-                            toggleGame(true)
-                            let restored=state.game.level===1 && state.game.shell===1 && state.game.rares===1 && !document.getElementById('drop7')
-                            for(let i=0;i<8;i++){
-                              state.game.cooldowns.fill(0);tide()
-                              document.querySelectorAll('.drop').forEach(el=>el.click())
-                              buildProject()
-                            }
-                            restored && state.game.level===5 && state.game.trips>=1 && document.querySelectorAll('.unlocked').length===6
-                            """){ok in
-                            check(ok as? Bool == true,"reload, cooldowns, all five projects, album, voyage")
-                            wait(0.9){
-                                run(web,"config.options.level===5 && !!draw"){result in
-                                    check(result as? Bool == true && app.state.game?.level==5,"live update of island wallpaper")
-                                    run(app.ui,"toggleGame(false);jump(0);selection('pond'); $('preview')!=null && !playing && !document.getElementById('shoreCanvas')"){done in
-                                        check(done as? Bool == true,"return from game to library")
-                                        app.restore();exit(0)
-                                    }
-                                }
+            $('gameSwitch').click()
+            document.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',bubbles:true}))
+            playing && !!$('poolLive') && catalog.length===25
+            """){v in
+            check(v as? Bool == true,"pool and wallpaper catalog")
+            wait(0.32){
+                run(app.ui, """
+                    document.dispatchEvent(new KeyboardEvent('keyup',{code:'Space',bubbles:true}))
+                    document.querySelector('#gameModes [data-id=eight]').click()
+                    JSON.parse(state.arcade).practice.shots===1 && gameBook.selected==='eight'
+                    """){v in
+                    check(v as? Bool == true,"finish shot and switch games")
+                    wait(0.5){
+                        check(app.state.arcade?.contains("practice")==true,"native pool save")
+                        app.ui.reload()
+                        wait(1.6){
+                            run(app.ui, """
+                                toggleGame(true)
+                                const resumedEight=gameBook.selected==='eight'
+                                document.querySelector('#gameModes [data-id=practice]').click()
+                                const restoredPractice=gameBook.practice.shots===1
+                                toggleGame(false);jump(0);selection('pond')
+                                resumedEight && restoredPractice && !playing && !!$('preview') && !$('poolLive')
+                                """){v in
+                                check(v as? Bool == true,"restore both games and return to wallpaper")
+                                app.restore();exit(0)
                             }
                         }
                     }
@@ -173,7 +163,7 @@ func smoke(_ app:Tingyu) {
                                         run(web,"glCache.get(wall).engine.progress<0.2 && draw.gpu && !window.glError"){v in
                                             check(v as? Bool==true,"menu restarts live growth")
                                             app.restore()
-                                            checkIsland()
+                                            checkPool()
                                         }
                                     }
                                 }

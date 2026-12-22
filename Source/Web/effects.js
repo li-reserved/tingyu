@@ -38,8 +38,6 @@ effects.flurry=effects.blush=[['tone','背景',0,['默认','霞光','夜色','�
 const extraThemes=['mist','ice','village','haze','stardust','aurora','ski','blush','flurry','pine']
 const extraNames=['雨雾窗景','南极','圣诞小镇','朦胧遮罩','圣诞星尘','极光','滑雪','粉色雪花','雪花','圣诞松林']
 extraThemes.forEach((id,i)=>catalog.push({id,name:extraNames[i],cat:'更多'}))
-catalog.push({id:'island',name:'拾贝岛',cat:'水景'})
-effects.island=[]
 const homeThemes=['field','sand','atoll','lake','sky','waves','forest','pink','ink','metro','atlas','chart','pond','space','glass']
 const anchorThemes=['sand','field','atoll','sky','waves','haze','pine']
 const growthThemes=[...homeThemes,...extraThemes]

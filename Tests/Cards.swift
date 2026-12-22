@@ -13,7 +13,7 @@ class Driver:NSObject,WKNavigationDelegate{
   web.evaluateJavaScript("""
    var cards=catalog.map(({id})=>{
      let v=surface(552,320)
-     return {id,v,draw:scene(v,id,552,320,[],id==='island'?{level:5}:{},{still:true,sampleCards:true})}
+     return {id,v,draw:scene(v,id,552,320,[],{},{still:true,sampleCards:true})}
    });for(let q of cards)q.draw(1.1);void 0
   """){_,err in
     if let err {print(err);exit(2)}

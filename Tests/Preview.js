@@ -11,7 +11,7 @@
  check($('previewBar').textContent.includes('未应用')&&document.querySelectorAll('.ghost').length===2,'layout preview')
  document.querySelector('.return').click()
  check(chosen==='metro'&&!expanded&&state.id==='metro','return')
- check(catalog.length===26&&catalog.every(a=>a.id==='island'||growthThemes.includes(a.id)),'retired wallpaper')
+ check(catalog.length===25&&catalog.every(a=>growthThemes.includes(a.id)),'retired wallpaper')
  check(document.querySelectorAll('#nav button').length===5,'navigation')
  jump(4);check(ids().length===10&&ids().every(id=>extraThemes.includes(id)),'extras')
  jump(0)

@@ -42,7 +42,7 @@ function toast(t){$('toast').innerText=t;$('toast').style.display='block';clearT
 function jump(i){
  if(playing)toggleGame(false)
  if(expanded)expandPreview()
- if(i===0&&!homeThemes.includes(chosen)&&chosen!=='island')chosen=homeThemes.includes(state.id)?state.id:'field'
+ if(i===0&&!homeThemes.includes(chosen))chosen=homeThemes.includes(state.id)?state.id:'field'
  if(i===4&&!extraThemes.includes(chosen))chosen=extraThemes.includes(state.id)?state.id:extraThemes[0]
  if(i===1&&!state.favs.includes(chosen))chosen=all().find(a=>state.favs.includes(a.id))?.id||chosen
  if(i===2&&state.files.length&&!chosen.startsWith('file-'))chosen=state.files[0].id
@@ -57,7 +57,7 @@ function jump(i){
  }
 }
 function all(){return [...catalog,...state.files]}
-function sceneOptions(id){return id==='island'?{level:state.game?.level||0}:state.options?.[id]}
+function sceneOptions(id){return state.options?.[id]}
 function showCurrent(){
  const tile=document.querySelector('.tile.selected')
  if(!tile)return
@@ -72,8 +72,8 @@ function nav(){
  $('nav').innerHTML=[0,4,1,2,3].map(i=>'<button onclick="jump('+i+')" class="'+(tab===i?'active':'')+'">'+titles[i]+(i===1&&state.favs.length?'<small>'+state.favs.length+'</small>':'')+'</button>').join('')
  let current=all().find(a=>a.id===state.id)
  $('now').innerHTML=icon('display')+'<b>'+esc(current?.name||'系统壁纸')+'</b>'+(state.paused&&current?'已暂停':'')+'<i></i>'+(state.multi?state.screens:1)+' 台显示器'+(current?'<button onclick="restoreDesktop()">恢复系统壁纸</button>':'')
- $('foot').innerHTML=playing?'<span id="saveStatus">进度保存在本机</span>':'<button onclick="jump(3);openLayout()">'+icon('grid')+'桌面布局</button><span>汀屿 4.9.2</span>'
- if(playing){gameActions();return}
+ $('foot').innerHTML=playing?'<span id="saveStatus">进度保存在本机</span>':'<button onclick="jump(3);openLayout()">'+icon('grid')+'桌面布局</button><span>汀屿 4.10.0</span>'
+ if(playing)return
  let freq=state.interval||0
  if(freq)lastInterval=freq
  let tools=tab===0?'<label class="cycle">随机模式<input type="checkbox" role="switch" '+(freq?'checked':'')+' onchange="change(\'interval\',this.checked?lastInterval:0)"></label>'+(freq?'<select aria-label="随机间隔" onchange="change(\'interval\',+this.value)">'+cycles.map((l,i)=>i?'<option value="'+i+'" '+(freq===i?'selected':'')+'>'+l+'</option>':'').join('')+'</select>':'')+'<select aria-label="筛选分类" id="filters" onchange="filter(this.value)">'+['全部','水景','林野','天空','地图','设计'].map(k=>'<option value="'+k+'" '+(k===cat?'selected':'')+'>'+(k==='全部'?'全部分类':k)+'</option>').join('')+'</select>':tab===4?'更多主题 · '+extraThemes.length+' 款':tab===3?'通用设置':tab===2?state.files.length+' 个本地主题':state.favs.length+' 个收藏'
@@ -87,7 +87,8 @@ function setDesktopPause(paused){
 function pause(){setDesktopPause(!state.paused);send('paused',state.paused)}
 function restoreDesktop(){applied('');send('apply','');toast('已恢复系统壁纸')}
 function apply(){
- const id=playing?'island':chosen
+ if(playing)return
+ const id=chosen
  if(state.id===id)return restoreDesktop()
  state.paused=false;applied(id);send('apply',id)
 }
@@ -112,14 +113,14 @@ function star(id=chosen){
 function controls(){
  const a=all().find(a=>a.id===chosen)
  if(!a||playing)return
- let fav=state.favs.includes(chosen),on=state.id===chosen,local=chosen.startsWith('file-'),island=chosen==='island'
- let canShuffle=!local&&!['glass','island'].includes(chosen)
+ let fav=state.favs.includes(chosen),on=state.id===chosen,local=chosen.startsWith('file-')
+ let canShuffle=!local&&chosen!=='glass'
  let tool=(click,g,label,cls='')=>'<button class="tool '+cls+'" onclick="'+click+'">'+icon(g)+label+'</button>'
  $('buttons').innerHTML='<div class="nameLine"><h2 title="'+esc(a.name)+'">'+esc(a.name)+'</h2><button class="fav '+(fav?'loved':'')+'" title="'+(fav?'取消收藏':'收藏')+'" onclick="star()">'+icon('heart',fav)+'</button></div><div class="actions">'+
  (canShuffle?tool('fresh()','refresh','刷新'):'')+
  ((!local||a.poster)?'<button id="mock" class="tool '+(simulate?'pressed':'')+'" aria-pressed="'+simulate+'" onclick="toggleMock()" title="拖动模拟文件夹与小组件查看变化">'+icon('folder')+(simulate?'退出模拟':'模拟桌面')+'</button>':'')+
  (!local?tool('saveFrame()','download','保存图片'):'')+'</div>'+
- (island?'<div class="notice"><b>小岛建设　'+(state.game?.level||0)+' / 5</b><p>在游戏模式中收集材料。每次建造都会改变这张壁纸。</p>'+tool('toggleGame(true)','game','进入拾贝岛','solid')+'</div>':local&&!a.poster?'<div class="note">HTML 主题应用后在桌面运行。请仅打开可信文件。</div>':'')
+ (local&&!a.poster?'<div class="note">HTML 主题应用后在桌面运行。请仅打开可信文件。</div>':'')
  $('action').innerHTML=(!on&&state.id?tool('returnCurrent()','back','返回当前主题','return'):'')+tool('apply()',on?'check':'display',on?'已应用 · 恢复系统壁纸':'应用壁纸',on?'applied':'solid')
 }
 function togglePreview(){previewPaused=!previewPaused;previewBar();play()}
@@ -182,7 +183,7 @@ function fit(){
   cv.dataset.markers=markerKey
   for(let old of document.querySelectorAll('.mockIcon'))old.remove()
   if(simulate)demoZones.forEach((z,i)=>$('hero').appendChild(demoItem(z,i)))
-  else if(!chosen.startsWith('file-')&&chosen!=='island')samples.forEach((z,i)=>{
+  else if(!chosen.startsWith('file-'))samples.forEach((z,i)=>{
    if(z[3]===3)return
    const ghost=demoItem(z,i)
    ghost.classList.add('ghost')
@@ -219,7 +220,7 @@ function expandPreview(){
  if($('hero'))$('hero').style.maxWidth=''
 }
 document.addEventListener('keydown',e=>{
- if(e.key!=='Escape'||document.querySelector('dialog[open]'))return
+ if(e.defaultPrevented||e.key!=='Escape'||document.querySelector('dialog[open]'))return
  if(expanded)expandPreview()
  else if(playing)toggleGame(false)
 })
@@ -271,7 +272,7 @@ function grid(){
  area.innerHTML='<div class="empty">'+icon(tab===2?'folder':'heart')+'<h2>'+(tab===2?'用自己的文件做壁纸':'还没有收藏')+'</h2>'+(tab===2?'支持图片、GIF、MP4、MOV 和可信的离线 HTML。<br>文件会保留在原位置。<br><button class="tool solid" onclick="send(\'import\')">选择文件</button>':'点主题旁的爱心，把喜欢的风景放在这里。')+'</div>';return}
  area.innerHTML='<div id="grid">'+list.map(a=>{
   let name=esc(a.name),loved=state.favs.includes(a.id)
-  return '<div class="card"><button class="tile" title="'+name+'" data-id="'+a.id+'" onclick="selection(\''+a.id+'\')"><img alt="" src="'+thumbnail(a)+'"><span class="caption"><span>'+name+'</span>'+icon(a.id==='island'?'game':'arrow')+'</span><span class="badge" title="正在使用">'+icon('check')+'</span></button>'+(tab===2?'':'<button class="inspect" title="放大预览" aria-label="放大预览'+name+'" onclick="inspectTheme(\''+a.id+'\')">'+icon('eye')+'</button>')+'<button class="cardFav '+(loved?'loved':'')+'" title="'+(loved?'取消收藏':'收藏')+'" onclick="star(\''+a.id+'\')">'+icon('heart',loved)+'</button>'+(tab===2?'<button class="del" onclick="removeFile(\''+a.id+'\')" title="移出列表，保留原文件">'+icon('remove')+'</button>':'')+'</div>'
+  return '<div class="card"><button class="tile" title="'+name+'" data-id="'+a.id+'" onclick="selection(\''+a.id+'\')"><img alt="" src="'+thumbnail(a)+'"><span class="caption"><span>'+name+'</span>'+icon('arrow')+'</span><span class="badge" title="正在使用">'+icon('check')+'</span></button>'+(tab===2?'':'<button class="inspect" title="放大预览" aria-label="放大预览'+name+'" onclick="inspectTheme(\''+a.id+'\')">'+icon('eye')+'</button>')+'<button class="cardFav '+(loved?'loved':'')+'" title="'+(loved?'取消收藏':'收藏')+'" onclick="star(\''+a.id+'\')">'+icon('heart',loved)+'</button>'+(tab===2?'<button class="del" onclick="removeFile(\''+a.id+'\')" title="移出列表，保留原文件">'+icon('remove')+'</button>':'')+'</div>'
  }).join('')+'</div>'
  markSelection()
 }
@@ -291,7 +292,7 @@ function settings(){
  let row=(label,h,html)=>'<label class="row"><div><b>'+label+'</b><small>'+h+'</small></div>'+html+'</label>'
  let toggle=(k,l,h)=>row(l,h,'<input type="checkbox" '+(state[k]?'checked':'')+' onchange="change(\''+k+'\',this.checked)">')
  let slide=(k,l,h,a,b,step)=>row(l,h,'<input type="range" value="'+state[k]+'" min="'+a+'" max="'+b+'" step="'+step+'" oninput="this.nextElementSibling.textContent=Math.round(this.value*100)+\'%\'" onchange="change(\''+k+'\',Number(this.value))"><output>'+round(state[k]*100)+'%</output>')
- $('area').innerHTML=desktopSettings(toggle)+'<div class="group">'+toggle('multi','在所有显示器上显示','关闭后只在主显示器上绘制。')+toggle('auto','全屏自动暂停','其他窗口覆盖整块屏幕时，暂停该屏幕的内置动画和视频。')+toggle('maximized','窗口最大化时暂停','当前屏幕工作区被单个窗口覆盖时暂停。')+toggle('fluid','流畅动画','开启后最高 60 帧，默认最高 30 帧。节能模式优先。')+choices('quality','壁纸清晰度',['高清','均衡','超清'],'高清最高 960 万像素，均衡 370 万，超清 1650 万。按屏幕实际分辨率绘制，节能模式优先。')+toggle('eco','节能模式','降低内置场景的渲染分辨率和帧率。')+'</div><div class="group">'+choices('interval','随机轮换',['关闭','每 5 分钟','每 15 分钟','每 30 分钟','每小时','每 2 小时','每 6 小时'],'默认轮换 15 款主题。收藏两款以上默认主题后只在其中轮换。')+choices('appearance','界面外观',['跟随系统','浅色','深色'],'仅影响汀屿的设置窗口。')+slide('speed','播放速度','适用于内置场景和视频。',.25,2,.05)+slide('dim','压暗壁纸','让桌面文件名更清楚。',0,.75,.05)+'</div><div class="group">'+toggle('autoUpdates','自动检查更新','使用汀屿窗口时每天向 GitHub 检查一次正式版。发现新版时提醒你。')+'<div class="row"><div><b>汀屿 4.9.2</b><small>点击「下载并安装」后，校验通过即自动更新并重启。</small></div><button class="tool" onclick="toast(\'正在检查更新…\');send(\'checkUpdate\')">检查更新</button></div></div><p class="note">汀屿 4.9.2　·　macOS 版<br>海岸和草甸基于 Deskland Preview 开源项目改编（GPLv3），与原项目各自独立。<br>关闭窗口后可从菜单栏重新打开。退出时自动恢复系统桌面。<br>本地导入使用文件原路径。HTML 可访问所选文件夹内的资源，请使用独立文件夹，仅打开可信内容。</p>'
+ $('area').innerHTML=desktopSettings(toggle)+'<div class="group">'+toggle('multi','在所有显示器上显示','关闭后只在主显示器上绘制。')+toggle('auto','全屏自动暂停','其他窗口覆盖整块屏幕时，暂停该屏幕的内置动画和视频。')+toggle('maximized','窗口最大化时暂停','当前屏幕工作区被单个窗口覆盖时暂停。')+toggle('fluid','流畅动画','开启后最高 60 帧，默认最高 30 帧。节能模式优先。')+choices('quality','壁纸清晰度',['高清','均衡','超清'],'高清最高 960 万像素，均衡 370 万，超清 1650 万。按屏幕实际分辨率绘制，节能模式优先。')+toggle('eco','节能模式','降低内置场景的渲染分辨率和帧率。')+'</div><div class="group">'+choices('interval','随机轮换',['关闭','每 5 分钟','每 15 分钟','每 30 分钟','每小时','每 2 小时','每 6 小时'],'默认轮换 15 款主题。收藏两款以上默认主题后只在其中轮换。')+choices('appearance','界面外观',['跟随系统','浅色','深色'],'仅影响汀屿的设置窗口。')+slide('speed','播放速度','适用于内置场景和视频。',.25,2,.05)+slide('dim','压暗壁纸','让桌面文件名更清楚。',0,.75,.05)+'</div><div class="group">'+toggle('autoUpdates','自动检查更新','使用汀屿窗口时每天向 GitHub 检查一次正式版。发现新版时提醒你。')+'<div class="row"><div><b>汀屿 4.10.0</b><small>点击「下载并安装」后，校验通过即自动更新并重启。</small></div><button class="tool" onclick="toast(\'正在检查更新…\');send(\'checkUpdate\')">检查更新</button></div></div><p class="note">汀屿 4.10.0　·　macOS 版<br>海岸和草甸基于 Deskland Preview 开源项目改编（GPLv3），与原项目各自独立。<br>关闭窗口后可从菜单栏重新打开。退出时自动恢复系统桌面。<br>本地导入使用文件原路径。HTML 可访问所选文件夹内的资源，请使用独立文件夹，仅打开可信内容。</p>'
  syncInfo()
 }
 render()

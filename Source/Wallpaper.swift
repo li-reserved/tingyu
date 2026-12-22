@@ -57,7 +57,8 @@ struct IslandSave:Codable {
     var cooldowns:[Double]
 }
 struct Settings:Codable {
-    var game:IslandSave?
+    var game:IslandSave? // Legacy saves are preserved when rewriting preferences.
+    var arcade:String?
     var id = "", multi = true, eco = false, auto = true, icons = false, paused = false
     var speed = 1.0, dim = 0.0
     var favs = [String]()
@@ -248,8 +249,7 @@ final class Wallpaper:NSObject,WKNavigationDelegate {
         }else if media && web != nil && !useLayer{
             web?.navigationDelegate=nil;web?.stopLoading();web?.removeFromSuperview();web=nil;ready=false
         }
-        var options=s.options?[id] ?? [:]
-        if id=="island" {options["level"]=Double(s.game?.level ?? 0)}
+        let options=s.options?[id] ?? [:]
         let msg:[String:Any]=["scale":screenScale,"quality":s.quality ?? 0,"decor":s.decorations ?? true,"fluid":s.fluid ?? false,"id":media ? "overlay":id,"speed":s.speed,"eco":s.eco,"paused":pause,"icons":points,"options":options]
         let newCfg=String(decoding:try! JSONSerialization.data(withJSONObject:msg,options:.sortedKeys),as:UTF8.self)
         if newCfg==cfg && shade.alphaValue==s.dim{return}

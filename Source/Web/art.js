@@ -34,10 +34,6 @@ function sail(c,x,y,a,z){
  })
 }
 function scene(canvas,id,w,h,icons=[],options={},flags={}){
- if(id==='island'){
-  const coast=islandScene(canvas,w,h,icons)
-  return t=>coast(t,options.level||0)
- }
  const o={...defaults(id),...options}
  let grove=null
  if(canvas.id==='wall'&&(id==='forest'||id==='pink')&&!canvas.use2D){

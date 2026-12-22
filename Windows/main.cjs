@@ -9,6 +9,9 @@ const defaults={autoUpdates:true,id:'forest',icons:true,widgets:false,decoration
  paused:false,eco:false,speed:1,dim:0,quality:0,appearance:0,options:{},favs:[],files:[],margins:{},interval:0}
 let state={...defaults}
 try{state={...state,...JSON.parse(fs.readFileSync(file,'utf8'))}}catch{}
+if(state.id==='island')state.id='forest'
+state.favs=state.favs.filter(id=>id!=='island')
+delete state.options.island
 let ui,tray,quitting=false,sleeping=false,started=false,ready=false,home=[],growth=[],layouts=[],screens=[]
 let busy=false,pending=false,scanDue=0,rotation=Date.now(),lastShell=0,items=[],front=[0,0,0,0],lastFailure=''
 const walls=new Map()
@@ -47,7 +50,7 @@ function checkStatus(result,i,method){
 }
 
 const item=id=>state.files.find(f=>f.id===id)
-const has=id=>growth.includes(id)||id==='island'||!!item(id)
+const has=id=>growth.includes(id)||!!item(id)
 const list=()=>state.files.map(({id,name,poster})=>({id,name,poster}))
 function save(){
  try{
@@ -100,7 +103,7 @@ function pause(){
 function menu(){
  if(!tray||quitting)return
  const on=!!state.id
- const entries=[{label:'打开汀屿',click:show},{label:'游戏模式 · 拾贝岛',click:()=>{wantsGame=!ready;show();if(ready)panel('toggleGame',true)}},{type:'separator'}]
+ const entries=[{label:'打开汀屿',click:show},{label:'游戏模式 · 台球',click:()=>{wantsGame=!ready;show();if(ready)panel('toggleGame',true)}},{type:'separator'}]
  if(on){
   if(!state.paused&&growth.includes(state.id)&&state.options[state.id]?.growth!==0)
    entries.push({label:'重播桌面生长动画',click:()=>{for(const r of walls.values())if(r.ready)js(r.win,'replayDesktop').catch(()=>{})}})
@@ -158,7 +161,6 @@ async function updateWall(d,i){
   if(row.fps!==fps){row.win.webContents.setFrameRate(fps);row.fps=fps}
  }
  const options={...state.options[state.id]}
- if(state.id==='island')options.level=state.game?.level||0
  const conf={id:source?'overlay':state.id,options,icons:layouts[i].zones,paused,scale:d.scale,quality:state.quality,
   decor:state.decorations,speed:state.speed,fluid:state.fluid&&!limited,eco:state.eco}
  const signature=JSON.stringify([conf,state.dim])
@@ -298,8 +300,11 @@ function event(e,cmd,value){
  if(cmd==='apply')return switchTo(value)
  if(cmd==='import')return addFile().catch(()=>toast('导入失败'))
  if(cmd==='export')return exportFile(value).catch(()=>toast('保存失败'))
- if(cmd==='saveGame')state.game=value
- else if(cmd==='remove'){
+ if(cmd==='arcade'){
+  if(typeof value==='string'&&Buffer.byteLength(value)<=65536){state.arcade=value;save()}
+  return
+ }
+ if(cmd==='remove'){
   state.files=state.files.filter(f=>f.id!==value);state.favs=state.favs.filter(id=>id!==value);delete state.options[value]
  }else if(cmd==='layoutEdits')state.margins=value.margins
  else if(['options','decorations','icons','dim','speed','auto','maximized','interval','paused','multi','quality','limitBackground','fluid','eco','favs','appearance'].includes(cmd)){

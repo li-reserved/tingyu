@@ -28,7 +28,8 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
         #if !TESTING
         if let data=try? Data(contentsOf:storage),let saved=try? JSONDecoder().decode(Settings.self,from:data){
             state=saved
-            let retired:Set<String>=["snow","dusk","zen"]
+            let retired:Set<String>=["snow","dusk","zen","island"]
+            if state.id=="island" {state.id="forest"}
             if retired.contains(state.id) {state.id=""}
             state.favs.removeAll { retired.contains($0) }
             for key in retired {state.options?[key]=nil}
@@ -83,7 +84,7 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
         let menu=NSMenu(),a=NSMenu(),edit=NSMenu(title:"编辑")
         menu.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu=a
         a.addItem(withTitle:"打开壁纸库",action:#selector(show),keyEquivalent:"0").target=self
-        a.addItem(withTitle:"游戏模式 · 拾贝岛",action:#selector(openIsland),keyEquivalent:"g").target=self
+        a.addItem(withTitle:"游戏模式 · 台球",action:#selector(openGame),keyEquivalent:"g").target=self
         a.addItem(withTitle:"检查更新…",action:#selector(checkForUpdates),keyEquivalent:"").target=self
         a.addItem(withTitle:"关闭窗口",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
         a.addItem(.separator())
@@ -107,7 +108,7 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
     func statusMenu(){
         let m=NSMenu()
         m.addItem(withTitle:"打开汀屿",action:#selector(show),keyEquivalent:"").target=self
-        m.addItem(withTitle:"游戏模式 · 拾贝岛",action:#selector(openIsland),keyEquivalent:"").target=self
+        m.addItem(withTitle:"游戏模式 · 台球",action:#selector(openGame),keyEquivalent:"").target=self
         if !state.id.isEmpty{
             let opts=state.options?[state.id]
             if !state.paused && growthIDs.contains(state.id) && opts?["growth"] != 0 {
@@ -125,7 +126,7 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
             w.web?.evaluateJavaScript("replayDesktop()")
         }
     }
-    @objc func openIsland(){
+    @objc func openGame(){
         show()
         if uiLoaded {js("toggleGame(true)")} else {requestedGame=true}
     }
@@ -362,16 +363,9 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
         case "favs":state.favs=v as? [String] ?? []
         case "multi":state.multi=b;switchWallpaper();return
         case "auto":state.auto=b
-        case "saveGame":
-            guard let input=v as? [String:Any],let data=try? JSONSerialization.data(withJSONObject:input),
-                  let game=try? JSONDecoder().decode(IslandSave.self,from:data),(0...5).contains(game.level),
-                  game.cooldowns.count==8, min(game.wood,game.shell,game.total,game.rares,game.trips)>=0 else {
-                toast("小岛进度未能保存。");return
-            }
-            let changed=state.game?.level != game.level
-            state.game=game
-            if changed && state.id=="island" {refresh()}
-            save();return
+        case "arcade":
+            guard let value=v as? String,value.utf8.count<=65536 else{return}
+            state.arcade=value;save();return
         case "growthThemes":growthIDs=Set(v as? [String] ?? []);statusMenu();return
         case "catalog":themes=v as? [String] ?? [];return
         case "interval":state.interval=v as? Int;rotationStart=Date()

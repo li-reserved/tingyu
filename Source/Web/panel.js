@@ -26,7 +26,7 @@ function fresh(){
 function panel(){
  const target=$('editor')
  let sheet=chosen.startsWith('file-')?'overlay':chosen,media=sheet==='overlay'
- if(!document.getElementById('preview')||!effects[sheet]||sheet==='island'){target.innerHTML='';return}
+ if(!document.getElementById('preview')||!effects[sheet]){target.innerHTML='';return}
  const offset=target.dataset.sheet===chosen?$('sidebar').scrollTop:0
  target.dataset.sheet=chosen
  let o={...defaults(sheet),...state.options?.[chosen]}

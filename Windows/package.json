@@ -1,7 +1,7 @@
 {
   "name":"tingyu",
   "productName":"汀屿",
-  "version":"4.9.2",
+  "version":"4.10.0",
   "description":"汀屿 · 本地动态壁纸",
   "main":"main.cjs",
   "private":true,

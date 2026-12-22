@@ -32,6 +32,7 @@ async function smoke(){
  const execute=(s)=>ui.webContents.executeJavaScript(s)
  const read=(s)=>w().webContents.executeJavaScript(s)
  assert.equal(await read('config.id'),'forest')
+ assert.ok(!state.favs.includes('island')&&!state.options.island&&state.game.level===3)
  console.log('Forest',await read('[!!draw,config.icons.length,document.hidden,wall.width,wall.height,tick]'))
  await execute("selection('sand');tuneValue('growth',1,true);apply();void 0")
  await until(()=>state.id==='sand'&&!busy)
@@ -41,8 +42,11 @@ async function smoke(){
  await until(()=>state.paused&&!busy)
  assert.equal(await read('config.paused'),true)
  pause()
- await execute("toggleGame(true);collect(0);void 0")
- await until(()=>state.game?.shell===1)
+ await execute("toggleGame(true);document.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',bubbles:true}));void 0")
+ await wait(320)
+ await execute("document.dispatchEvent(new KeyboardEvent('keyup',{code:'Space',bubbles:true}));document.querySelector('#gameModes [data-id=eight]').click();void 0")
+ await until(()=>state.arcade&&JSON.parse(state.arcade).practice?.shots===1)
+ assert.equal(await execute("gameBook.selected"),"eight")
  await execute("toggleGame(false);jump(4);selection('ice');star();apply();void 0")
  await until(()=>state.id==='ice'&&!busy)
  assert.equal(await read('config.id'),'ice')
@@ -89,6 +93,8 @@ async function smoke(){
  show()
  await until(()=>ui&&ready&&!busy)
  assert.equal(await execute('state.id'),'forest')
+ assert.equal(await execute('JSON.parse(state.arcade).practice.shots'),1)
+ assert.equal(await execute('JSON.parse(state.arcade).selected'),'eight')
  assert.ok(await execute("state.limitBackground"))
  console.log('preview released and reopened OK')
  restore();assert.equal(walls.size,0)
@@ -98,6 +104,7 @@ smoke().catch(e=>{console.error(e);app.exit(1)})
 setTimeout(()=>app.exit(2),50000).unref()
 JS
 if test -f qa/temp-settings.json;then mv qa/temp-settings.json last-test.json;fi
+printf '%s' '{"id":"island","favs":["island"],"options":{"island":{"level":3}},"game":{"level":3}}' >qa/temp-settings.json
 ./darwin-arm64/Electron.app/Contents/MacOS/Electron --user-data-dir="$PWD/test-data" "$PWD/qa" >smoke.log 2>&1
 
 grep -x PASS smoke.log
