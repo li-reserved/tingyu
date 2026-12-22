@@ -1,5 +1,5 @@
 'use strict'
-const {app,shell,BrowserWindow,Menu,Tray,screen,ipcMain,dialog,nativeImage,powerMonitor,session}=require('electron')
+const {app,BrowserWindow,Menu,Tray,screen,ipcMain,dialog,nativeImage,powerMonitor,session}=require('electron')
 const path=require('node:path'),fs=require('node:fs'),{pathToFileURL}=require('node:url')
 const desktop=require('./shell.cjs'),{describe,layout,obscured}=require('./layout.cjs')
 const asset=name=>path.join(__dirname,'Web',name)
@@ -13,7 +13,7 @@ let ui,tray,quitting=false,sleeping=false,started=false,ready=false,home=[],grow
 let busy=false,pending=false,scanDue=0,rotation=Date.now(),lastShell=0,items=[],front=[0,0,0,0],lastFailure=''
 const walls=new Map()
 const checkUpdate=require('./updates.cjs').checker({
- state,save,dialog,shell,current:require('./package.json').version,window:()=>visible()?ui:null
+ state,save,dialog,current:require('./package.json').version,window:()=>visible()?ui:null
 })
 let confirmed='',retryID='',connecting=0
 const diagnostics=[],unavailable=new Map()

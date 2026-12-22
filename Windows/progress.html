@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>汀屿 · 下载更新</title>
+<style>
+:root{color-scheme:light dark;font:14px "Segoe UI","Microsoft YaHei UI",sans-serif}
+body{margin:26px 28px}
+h1{font-size:18px;font-weight:600;margin:0 0 19px}
+progress{width:100%;height:12px;accent-color:#098772}
+p{font-size:13px;opacity:.76;margin:9px 0 21px;font-variant-numeric:tabular-nums}
+button{float:right;border:1px solid #8886;background:transparent;padding:7px 17px;font:inherit;border-radius:7px;cursor:pointer}
+button:hover{background:#8882}
+</style>
+<h1></h1><progress aria-label="下载进度"></progress>
+<p role="status">正在连接 GitHub…</p><button onclick="cancelDownload()">取消下载</button>
+<script>
+document.querySelector('h1').textContent='正在下载汀屿 '+new URLSearchParams(location.search).get('version')
+onkeydown=e=>{if(e.key==='Escape')cancelDownload()}
+</script>
+</html>

@@ -12,8 +12,10 @@ function update(data,current){
  const i=next.findIndex((v,k)=>v!==local[k])
  if(i<0||next[i]<local[i])return null
  const name='Tingyu-'+version+'-Windows-x64-Setup.exe'
- if(!data.assets.some(a=>a.name===name&&a.state==='uploaded'&&a.size>0))throw Error('missing installer')
- return {version,url:releases+'/download/v'+version+'/'+name}
+ const asset=data.assets.find(a=>a.name===name&&a.state==='uploaded')
+ if(!asset||!Number.isSafeInteger(asset.size)||asset.size<1||asset.size>536870912||
+  typeof asset.digest!=='string'||!/^sha256:[0-9a-f]{64}$/.test(asset.digest))throw Error('invalid installer metadata')
+ return {version,name,size:asset.size,sha256:asset.digest.slice(7),url:releases+'/download/v'+version+'/'+name}
 }
 function latest(){
  return new Promise((resolve,reject)=>{
@@ -34,7 +36,7 @@ function latest(){
   req.on('error',reject)
  })
 }
-function checker({state,save,window,current,dialog,shell,fetchRelease=latest}){
+function checker({state,save,window,current,dialog,offer=require("./download.cjs").offer,fetchRelease=latest}){
  let busy=false,manual=false,retryAfter=0
  return async function check(requested=false){
   const active=()=>window()?.isFocused()&&state.autoUpdates
@@ -50,14 +52,15 @@ function checker({state,save,window,current,dialog,shell,fetchRelease=latest}){
    if(!failed){state.lastUpdateCheck=Date.now();save()}
    if(!manual&&(!item||item.version===state.skippedUpdate))return
    const options={title:'汀屿',type:'info',noLink:true,defaultId:0,cancelId:1}
-   if(failed)Object.assign(options,{message:'暂时无法检查更新',detail:'请稍后重试，或前往 GitHub 查看最新版本。',buttons:['查看发布页','取消']})
+   if(failed)Object.assign(options,{message:'暂时无法检查更新',detail:'请检查网络连接，稍后重试。',buttons:['重新检查','取消']})
    else if(!item)Object.assign(options,{message:'汀屿 '+current+' 已是最新版本',buttons:['好'],cancelId:0})
-   else Object.assign(options,{message:'发现新版汀屿 '+item.version,detail:'当前版本 '+current+'。浏览器将从 GitHub 下载 Windows 安装包。下载完成后，运行安装程序即可更新。',buttons:['下载新版','稍后提醒','跳过此版本']})
+   else Object.assign(options,{message:'发现新版汀屿 '+item.version,detail:'当前版本 '+current+'。将下载 '+(item.size/1e6).toFixed(1)+' MB 到「下载」文件夹，校验完成后再由你确认安装。',buttons:['下载新版','稍后提醒','跳过此版本']})
    const parent=window()
    const {response}=await (parent?dialog.showMessageBox(parent,options):dialog.showMessageBox(options))
    if(response===2&&item){state.skippedUpdate=item.version;save()}
-   if(response===0&&(failed||item))await shell.openExternal(item?.url||releases+'/latest')
-  }catch{if(manual)dialog.showErrorBox('汀屿','无法打开更新页面，请稍后再试。')}
+   if(response===0&&item)await offer(item,window())
+   if(response===0&&failed)setImmediate(()=>check(true))
+  }catch{if(manual)dialog.showErrorBox('汀屿','无法下载更新，请稍后再试。')}
   finally{busy=false}
  }
 }

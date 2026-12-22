@@ -24,14 +24,14 @@
 
 ## 更新与数据
 
-从 4.9.0 起，汀屿窗口在前台时每天自动向 GitHub 查询一次最新正式版。可在「设置」中关闭，也可以手动检查。弹窗提供下载、稍后提醒和跳过此版本。浏览器下载完成后，请用新包覆盖安装。旧版用户需先手动更新到 4.9.0 或更高版本。
+从 4.9.0 起，汀屿窗口在前台时每天自动向 GitHub 查询一次最新正式版。可在「设置」中关闭，也可以手动检查。弹窗提供下载、稍后提醒和跳过此版本。从 4.9.1 起可在应用内下载，支持查看进度和取消。汀屿会核对文件大小与 SHA-256，确认安装后才打开安装包。Mac 需在打开的磁盘映像中拖动替换应用，Windows 按安装向导操作。也可稍后从「下载」文件夹打开。4.9.0 用户此次升级仍会打开浏览器，更早版本需手动更新。
 
 壁纸和游戏可离线运行。检查更新不需要账号，不上传桌面内容、文件名或存档。GitHub 会收到网络请求。布局识别和更新检查可分别关闭。
 
 ## 开发与发布
 
 - 在 Apple 芯片 Mac 上运行 `bash build.sh` 构建，运行 `bash build.sh test` 测试。Windows 请参阅 [Windows 构建](Windows/BUILD.md)。
-- 更新检测测试可运行 `swiftc Source/Release.swift Tests/UpdateTests.swift -o /tmp/tingyu-update-tests && /tmp/tingyu-update-tests` 和 `node Windows/tests/updates.cjs`。
+- 更新检测测试可运行 `swiftc Source/Release.swift Source/Download.swift Tests/UpdateTests.swift -o /tmp/tingyu-update-tests && /tmp/tingyu-update-tests` 和 `node Windows/tests/updates.cjs`。
 - 发布者将版本号同步到两端，构建并验证安装包，推送对应提交。在项目目录运行 `bash publish.sh 更新说明文件路径` 创建带校验值的 GitHub 草稿。在 GitHub 确认两个安装包都上传成功后发布为最新正式版。草稿与预发布版不会触发通知。
 
 ## 开源许可
