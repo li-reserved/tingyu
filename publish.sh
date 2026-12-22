@@ -15,6 +15,9 @@ test "$rev" = "$(gh api "repos/$repo/commits/main" --jq .sha)"
 assets=("Tingyu-$v-macOS-Universal.dmg" "Tingyu-$v-Windows-x64-Setup.exe")
 for f in "${assets[@]}";do test -s "$f";done
 dir=$(mktemp -d)
-trap 'rm -f "$dir/SHA256SUMS.txt";rmdir "$dir"' EXIT
+trap 'rm -f "$dir/notes.md" "$dir/SHA256SUMS.txt";rmdir "$dir"' EXIT
 shasum -a 256 "${assets[@]}" > "$dir/SHA256SUMS.txt"
-gh release create "v$v" "${assets[@]}" "$dir/SHA256SUMS.txt" --repo "$repo" --target "$rev" --draft --title "汀屿 $v" --notes-file "$notes"
+cat "$notes" > "$dir/notes.md"
+printf '\n\n' >> "$dir/notes.md"
+node Windows/sign-release.cjs >> "$dir/notes.md"
+gh release create "v$v" "${assets[@]}" "$dir/SHA256SUMS.txt" --repo "$repo" --target "$rev" --draft --title "汀屿 $v" --notes-file "$dir/notes.md"

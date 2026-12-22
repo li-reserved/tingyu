@@ -61,6 +61,38 @@ async function download(item,folder,signal,progress,open=request){
  }
 }
 
+// Only a verified download gets the handoff marker. Let Windows open it.
+async function handoff(item,file,shell){
+ await verify(item,file)
+ const marker=path.join(path.dirname(file),'Tingyu.update')
+ await fsp.writeFile(marker,'[Update]\r\nVersion='+item.version+'\r\n',{flag:'wx'})
+ try{
+  if(await shell.openPath(file))throw Error('Launch failed')
+ }catch(err){
+  await fsp.unlink(marker).catch(()=>{})
+  throw err
+ }
+}
+// A running installer cannot delete itself. Clear completed packages on the
+// next launch, only inside this app's private update cache.
+async function cleanUpdates(root,installed){
+ const entries=await fsp.readdir(root,{withFileTypes:true}).catch(()=>[])
+ for(const entry of entries){
+  const m=/^Tingyu-(\d+\.\d+\.\d+)-[a-zA-Z0-9]{6}$/.exec(entry.name)
+  if(!m||!entry.isDirectory()||entry.isSymbolicLink())continue
+  if(installed){
+   const a=m[1].split('.').map(Number),b=installed.split('.').map(Number)
+   const i=a.findIndex((v,k)=>v!==b[k])
+   if(i>=0&&a[i]>b[i])continue
+  }
+  const dir=path.join(root,entry.name)
+  const file=path.join(dir,'Tingyu-'+m[1]+'-Windows-x64-Setup.exe')
+  const marker=path.join(dir,'Tingyu.update')
+  if(fs.existsSync(marker))continue
+  await fsp.unlink(file).catch(()=>{})
+  await fsp.rmdir(dir).catch(()=>{})
+ }
+}
 async function offer(item,parent){
  const {app,BrowserWindow,shell,dialog,ipcMain}=require('electron')
  const show=options=>parent&&!parent.isDestroyed()?dialog.showMessageBox(parent,options):dialog.showMessageBox(options)
@@ -84,7 +116,9 @@ async function offer(item,parent){
    popup.show()
    let lastTime=0
    const signal=AbortSignal.any([control.signal,AbortSignal.timeout(1800000)])
-   file=await download(item,app.getPath('downloads'),signal,n=>{
+   const root=path.join(app.getPath('userData'),'updates')
+   await fsp.mkdir(root,{recursive:true})
+   file=await download(item,root,signal,n=>{
     if(popup.isDestroyed()||(Date.now()-lastTime<120&&n!==item.size))return
     lastTime=Date.now()
     popup.setProgressBar(n/item.size)
@@ -104,15 +138,9 @@ async function offer(item,parent){
    if(r.response!==0)return
    continue
   }
-  const r=await show({...opts,message:'下载完成，校验通过',detail:'已保存到 '+file+'\n安装程序将关闭汀屿并保留设置。',buttons:['立即安装','稍后安装','打开所在文件夹']})
-  if(r.response===2)shell.showItemInFolder(file)
-  if(r.response===0){
-   try{
-    await verify(item,file)
-    if(await shell.openPath(file))throw Error('Launch failed')
-   }catch{dialog.showErrorBox('无法打开安装包','文件可能已移动、被修改或被系统阻止。请重新检查更新。')}
-  }
+  try{await handoff(item,file,shell)}
+  catch{dialog.showErrorBox('无法启动更新','安装包未通过检查或被系统阻止，原版本已保留。')}
   return
  }
 }
-module.exports={offer,download,verify,trusted}
+module.exports={cleanUpdates,handoff,offer,download,verify,trusted}

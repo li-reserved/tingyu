@@ -339,12 +339,17 @@ async function createPanel(){
   await panel('receive',{...state,id:confirmed,previewID:state.id,partial:confirmed&&connected<(state.multi?screens.length:1)?connected:0,files:list(),layouts,screens:screens.length})
   if(ui!==window||window.isDestroyed())return
   show();started=true;refresh()
+  if(process.argv.includes('--updated')&&process.platform==='win32'&&app.isPackaged){
+   try{fs.writeFileSync(path.join(path.dirname(process.execPath),'Tingyu.ready'),require('./package.json').version,{flag:'wx'})}catch{}
+  }
   if(wantsGame){wantsGame=false;panel('toggleGame',true)}
  })
  ui.webContents.on('render-process-gone',()=>{if(!quitting&&ui===window&&!window.isDestroyed())window.reload()})
  await ui.loadFile(asset('index.html'))
 }
 async function start(){
+ const updateRoot=path.join(app.getPath('userData'),'updates')
+ setTimeout(()=>require('./download.cjs').cleanUpdates(updateRoot,require('./package.json').version).catch(()=>{}),30000).unref()
  Menu.setApplicationMenu(null)
  session.defaultSession.setPermissionRequestHandler((_,__,callback)=>callback(false))
  session.defaultSession.setPermissionCheckHandler(()=>false)

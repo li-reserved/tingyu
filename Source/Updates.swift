@@ -54,8 +54,8 @@ final class UpdateChecker {
                 guard manual || prefs.string(forKey:"skippedUpdate") != version else {return}
                 package = update
                 alert.messageText = "发现新版汀屿 \(version)"
-                alert.informativeText = "当前版本 \(Release.current)。将下载 \(Self.mb(update.size)) MB 到「下载」文件夹，校验完成后再由你确认打开。"
-                alert.addButton(withTitle:"下载新版")
+                alert.informativeText = "当前版本 \(Release.current)。将下载 \(Self.mb(update.size)) MB，校验通过后将自动安装并重启汀屿。"
+                alert.addButton(withTitle:"下载并安装")
                 alert.addButton(withTitle:"稍后提醒")
                 alert.addButton(withTitle:"跳过此版本")
             } else {
@@ -102,64 +102,56 @@ final class UpdateChecker {
             label.stringValue = n >= item.size ? "正在校验安装包…" :
                 "\(100*n/item.size)%　\(Self.mb(n)) / \(Self.mb(item.size)) MB"
         }
-        var finished: Result<URL,Error>?
+        var completed = false
         let work = Task { @MainActor in
+            let fm = FileManager.default
+            let dir = fm.temporaryDirectory.appendingPathComponent("Tingyu-"+UUID().uuidString)
             do {
-                let folder = try FileManager.default.url(for:.downloadsDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
-                let file = try await transfer.fetch(to:folder)
-                if Task.isCancelled {try? FileManager.default.removeItem(at:file);return}
-                finished = .success(file)
+                try fm.createDirectory(at:dir,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+                defer {try? fm.removeItem(at:dir)}
+                let file = try await transfer.fetch(to:dir)
+                try Task.checkCancellation()
+                timer.invalidate()
+                alert.buttons.first?.isEnabled = false
+                bar.doubleValue = Double(item.size)
+                label.stringValue = "正在安装，完成后将自动重启…"
+                let app = Bundle.main.bundleURL
+                let staged = try await Task.detached {
+                    try AppInstall.stage(file,transfer:transfer,destination:app)
+                }.value
+                try await AppInstall.replace(app,with:staged,open:AppInstall.launch)
+                completed = true
+                panel.endSheet(alert.window,returnCode:.OK)
+                try? fm.removeItem(at:dir)
+                NSApp.terminate(nil)
             } catch {
                 if Task.isCancelled {return}
-                finished = .failure(error)
+                completed = true
+                panel.endSheet(alert.window,returnCode:.OK)
+                let problem = NSAlert()
+                problem.messageText = "未能完成更新"
+                switch error {
+                case AppInstall.Failure.rollback:
+                    problem.informativeText = "自动恢复失败。旧版仍保存在应用旁的 .Tingyu-Update- 文件夹内，请先不要删除它。"
+                case AppInstall.Failure.location:
+                    problem.informativeText = "无法替换当前应用。请将汀屿放在可写的应用程序文件夹中，再重新打开并检查更新。"
+                case AppInstall.Failure.launch:
+                    problem.informativeText = "系统未能启动新版，已恢复原版本。请检查系统安全提示。"
+                case DownloadError.invalid, AppInstall.Failure.package:
+                    problem.informativeText = "安装包未通过检查，原版本保留。请稍后重新检查更新。"
+                default:
+                    problem.informativeText = "请检查网络、磁盘空间和应用所在目录的写入权限。"
+                }
+                problem.addButton(withTitle:"重新检查")
+                problem.addButton(withTitle:"取消")
+                let response = await problem.beginSheetModal(for:panel)
+                self.showing = false
+                if response == .alertFirstButtonReturn {self.check(panel,manual:true)}
             }
-            panel.endSheet(alert.window,returnCode:.OK)
         }
         alert.beginSheetModal(for:panel) { _ in
             timer.invalidate()
-            guard let finished else {work.cancel();self.showing = false;return}
-            self.downloadResult(finished, transfer, panel)
-        }
-    }
-    private func downloadResult(_ result: Result<URL,Error>, _ transfer:PackageTransfer, _ panel:NSWindow) {
-        let alert = NSAlert()
-        switch result {
-        case .failure(let error):
-            alert.messageText = "未能下载更新"
-            alert.informativeText = error is DownloadError ? "安装包未通过校验，请重新下载。" :
-                "请检查网络、磁盘空间和「下载」文件夹权限后重试。"
-            alert.addButton(withTitle:"重试")
-            alert.addButton(withTitle:"取消")
-        case .success(let file):
-            alert.messageText = "下载完成，校验通过"
-            alert.informativeText = "已保存至「下载」文件夹：\(file.lastPathComponent)\n打开后，将汀屿拖到「应用程序」替换旧版。"
-            alert.addButton(withTitle:"打开安装包并退出")
-            alert.addButton(withTitle:"稍后安装")
-            alert.addButton(withTitle:"在访达中显示")
-        }
-        alert.beginSheetModal(for:panel) { response in
-            self.showing = false
-            switch result {
-            case .failure:
-                if response == .alertFirstButtonReturn {self.check(panel,manual:true)}
-            case .success(let file):
-                if response == .alertThirdButtonReturn {NSWorkspace.shared.activateFileViewerSelecting([file])}
-                guard response == .alertFirstButtonReturn else {return}
-                self.showing = true
-                Task { @MainActor in
-                    defer {self.showing = false}
-                    do {
-                        try await Task.detached {try transfer.verify(file)}.value
-                        guard NSWorkspace.shared.open(file) else {throw CocoaError(.fileReadUnknown)}
-                        NSApp.terminate(nil)
-                    } catch {
-                        let problem = NSAlert()
-                        problem.messageText = "无法打开安装包"
-                        problem.informativeText = "文件可能已移动、被修改或被系统阻止。请重新检查更新。"
-                        _ = await problem.beginSheetModal(for:panel)
-                    }
-                }
-            }
+            if !completed {work.cancel();self.showing = false}
         }
     }
 }

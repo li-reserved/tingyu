@@ -1,20 +1,29 @@
 import Foundation
+import CryptoKit
 
 @main struct UpdateTests {
     static func main() async throws {
         let asset = Release.Asset(name:"Tingyu-4.10.0-macOS-Universal.dmg",state:"uploaded",size:100,digest:"sha256:"+String(repeating:"a",count:64))
-        let latest = Release(tag_name:"v4.10.0",draft:false,prerelease:false,assets:[asset])
-        let newer = try latest.update(from:"4.9.0")
+        let secret = Curve25519.Signing.PrivateKey()
+        let key = secret.publicKey.rawRepresentation
+        let text = ["tingyu-update-v1",asset.name,"100",String(repeating:"a",count:64)].joined(separator:"\n")
+        let signature = try secret.signature(for:Data(text.utf8)).base64EncodedString()
+        let body = "<!-- tingyu-ed25519:\(asset.name):\(signature) -->"
+        let latest = Release(tag_name:"v4.10.0",draft:false,prerelease:false,assets:[asset],body:body)
+        let newer = try latest.update(from:"4.9.0",key:key)
         precondition(newer?.url.absoluteString == "https://github.com/li-reserved/tingyu/releases/download/v4.10.0/"+asset.name)
         for current in ["4.10.0","5.0.0"] {
             let value = try latest.update(from:current)
             precondition(value == nil)
         }
-        for item in [Release(tag_name:"v4.10.0",draft:true,prerelease:false,assets:[asset]),
-                     Release(tag_name:"v4.10.0",draft:false,prerelease:true,assets:[asset]),
-                     Release(tag_name:"v4.10.0",draft:false,prerelease:false,assets:[]),
-                     Release(tag_name:"v4.10.0/../",draft:false,prerelease:false,assets:[asset])] {
-            do { _ = try item.update(from:"4.9.0");fatalError("invalid release") }
+        do { _ = try latest.update(from:"4.9.0");fatalError("untrusted signer") }
+        catch Release.Invalid.metadata {}
+        for item in [Release(tag_name:"v4.10.0",draft:false,prerelease:false,assets:[asset],body:nil),
+                     Release(tag_name:"v4.10.0",draft:true,prerelease:false,assets:[asset],body:body),
+                     Release(tag_name:"v4.10.0",draft:false,prerelease:true,assets:[asset],body:body),
+                     Release(tag_name:"v4.10.0",draft:false,prerelease:false,assets:[],body:body),
+                     Release(tag_name:"v4.10.0/../",draft:false,prerelease:false,assets:[asset],body:body)] {
+            do { _ = try item.update(from:"4.9.0",key:key);fatalError("invalid release") }
             catch Release.Invalid.metadata {}
         }
         precondition(!PackageTransfer.trusted(URL(string:"https://github.com.example.org/")))
