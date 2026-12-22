@@ -64,9 +64,58 @@ function panel(fn,...args){
  if(ready&&ui&&!ui.isDestroyed())return js(ui,fn,...args).catch(e=>console.error(e.message))
 }
 function toast(text){return panel('toast',text)}
-let panelTimer,wantsGame=false
+let panelTimer
+let game
+function endGame(g){
+ if(!g||game!==g)return
+ game=null
+ if(!g.win.isDestroyed())g.win.destroy()
+ rotation=Date.now();menu();refresh()
+}
+function leaveGame(){
+ const g=game
+ if(!g||g.closing)return
+ g.closing=true
+ js(g.win,'leaveGame').catch(()=>endGame(g))
+ setTimeout(()=>endGame(g),1000).unref()
+}
+function fitGame(){
+ if(!game)return
+ const display=screen.getAllDisplays().find(d=>String(d.id)===game.key)
+ if(display)game.win.setBounds(display.workArea)
+ else leaveGame()
+}
+async function openGame(){
+ if(game){
+  if(game.loaded){game.win.show();game.win.focus()}
+  return
+ }
+ const display=visible()?screen.getDisplayMatching(ui.getBounds()):screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+ const win=new BrowserWindow({...display.workArea,title:'汀屿 · 桌面台球',show:false,frame:false,skipTaskbar:true,
+  resizable:false,movable:false,minimizable:false,maximizable:false,fullscreenable:false,hasShadow:false,
+  backgroundColor:'#101d20',webPreferences:{preload:path.join(__dirname,'bridge.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
+ const g=game={win,key:String(display.id),loaded:false}
+ secure(win)
+ win.on('blur',()=>{if(game===g&&!g.closing)desktop.lowerGame(win)})
+ win.on('close',e=>{if(!quitting&&game===g){e.preventDefault();leaveGame()}})
+ win.on('closed',()=>endGame(g))
+ win.webContents.on('render-process-gone',()=>endGame(g))
+ try{
+  await win.loadFile(asset('game.html'))
+  await js(win,'startGame',state.arcade||'')
+  if(game!==g||g.closing)return
+  g.loaded=true
+  if(ui&&!ui.isDestroyed())ui.close()
+  win.show();win.focus()
+  menu();refresh()
+ }catch(e){
+  if(game===g){endGame(g);show();dialog.showErrorBox('桌面游戏','无法打开球桌，已恢复原壁纸。')}
+ }
+}
+
 function visible(){return !!ui&&!ui.isDestroyed()&&ui.isVisible()&&!ui.isMinimized()}
 function show(){
+ if(game)leaveGame()
  clearTimeout(panelTimer)
  if(!ui||ui.isDestroyed()){
   if(started&&!quitting)createPanel().catch(e=>dialog.showErrorBox('汀屿',e.message))
@@ -103,8 +152,10 @@ function pause(){
 function menu(){
  if(!tray||quitting)return
  const on=!!state.id
- const entries=[{label:'打开汀屿',click:show},{label:'游戏模式 · 台球',click:()=>{wantsGame=!ready;show();if(ready)panel('toggleGame',true)}},{type:'separator'}]
- if(on){
+ const entries=[{label:'打开汀屿',click:show},{label:game?'返回桌面台球':'游戏模式 · 桌面台球',click:openGame}]
+ if(game)entries.push({label:'退出游戏，恢复桌面',click:leaveGame})
+ entries.push({type:'separator'})
+ if(on&&!game){
   if(!state.paused&&growth.includes(state.id)&&state.options[state.id]?.growth!==0)
    entries.push({label:'重播桌面生长动画',click:()=>{for(const r of walls.values())if(r.ready)js(r.win,'replayDesktop').catch(()=>{})}})
   entries.push({label:state.paused?'继续播放':'暂停壁纸',click:pause},{label:'恢复系统壁纸',click:restore},{type:'separator'})
@@ -154,7 +205,7 @@ async function updateWall(d,i){
   await win.loadFile(asset('wall.html'))
  }
  if(walls.get(key)!==row||quitting)return
- const paused=state.paused||sleeping||obscured(d,front,state)
+ const paused=state.paused||sleeping||game?.key===d.key||obscured(d,front,state)
  const limited=state.limitBackground&&!visible()
  if(compat){
   const fps=state.eco?12:limited?18:24
@@ -264,7 +315,7 @@ async function refresh(){
 }
 function rotate(){
  const delay=[0,300,900,1800,3600,7200,21600][state.interval]
- if(!delay||sleeping||state.paused||!growth.includes(state.id)||Date.now()-rotation<delay*1000)return
+ if(game||!delay||sleeping||state.paused||!growth.includes(state.id)||Date.now()-rotation<delay*1000)return
  const favorites=home.filter(id=>state.favs.includes(id))
  const choices=(favorites.length>1?favorites:home).filter(id=>id!==state.id)
  if(choices.length){switchTo(choices[Math.floor(Math.random()*choices.length)]);panel('setDesktopPause',false)}
@@ -289,7 +340,14 @@ async function exportFile(data){
  if(!r.canceled&&r.filePath){await fs.promises.writeFile(r.filePath,Buffer.from(data,'base64'));toast('图片已保存')}
 }
 function event(e,cmd,value){
- if(!ready||e.sender!==ui.webContents||e.senderFrame!==ui.webContents.mainFrame)return
+ if(e.senderFrame!==e.sender.mainFrame)return
+ if(game&&e.sender===game.win.webContents){
+  if(cmd==='leaveGame')endGame(game)
+  else if(cmd==='arcade'&&typeof value==='string'&&Buffer.byteLength(value)<=65536){state.arcade=value;save()}
+  return
+ }
+ if(!ready||e.sender!==ui?.webContents)return
+ if(cmd==='openGame')return openGame()
  if(cmd==='catalog'){home=value;return}
  if(cmd==='growthThemes'){growth=value;menu();return}
  if(cmd==='compat')return reconnect(!!value)
@@ -300,10 +358,6 @@ function event(e,cmd,value){
  if(cmd==='apply')return switchTo(value)
  if(cmd==='import')return addFile().catch(()=>toast('导入失败'))
  if(cmd==='export')return exportFile(value).catch(()=>toast('保存失败'))
- if(cmd==='arcade'){
-  if(typeof value==='string'&&Buffer.byteLength(value)<=65536){state.arcade=value;save()}
-  return
- }
  if(cmd==='remove'){
   state.files=state.files.filter(f=>f.id!==value);state.favs=state.favs.filter(id=>id!==value);delete state.options[value]
  }else if(cmd==='layoutEdits')state.margins=value.margins
@@ -335,7 +389,7 @@ async function createPanel(){
  window.on('closed',()=>{if(ui===window){ready=false;ui=null}})
  for(const ev of ['hide','show','minimize','restore'])window.on(ev,()=>{if(started)refresh()})
  ui.webContents.on('before-input-event',(e,key)=>{
-  if(key.type==='keyDown'&&key.control&&key.key.toLowerCase()==='g'){e.preventDefault();panel('toggleGame',true)}
+  if(key.type==='keyDown'&&key.control&&key.key.toLowerCase()==='g'){e.preventDefault();openGame()}
  })
  ui.webContents.on('did-start-loading',()=>{ready=false})
  ui.webContents.on('did-finish-load',async()=>{
@@ -347,7 +401,6 @@ async function createPanel(){
   if(process.argv.includes('--updated')&&process.platform==='win32'&&app.isPackaged){
    try{fs.writeFileSync(path.join(path.dirname(process.execPath),'Tingyu.ready'),require('./package.json').version,{flag:'wx'})}catch{}
   }
-  if(wantsGame){wantsGame=false;panel('toggleGame',true)}
  })
  ui.webContents.on('render-process-gone',()=>{if(!quitting&&ui===window&&!window.isDestroyed())window.reload()})
  await ui.loadFile(asset('index.html'))
@@ -360,12 +413,12 @@ async function start(){
  session.defaultSession.setPermissionCheckHandler(()=>false)
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_,callback)=>callback({cancel:true}))
  ipcMain.on('panel',event)
- tray=new Tray(icon);tray.setToolTip('汀屿');tray.on('click',show);menu()
+ tray=new Tray(icon);tray.setToolTip('汀屿');tray.on('click',()=>game?openGame():show());menu()
  app.on('window-all-closed',()=>{})
  await createPanel()
  setInterval(()=>checkUpdate(),3600000).unref()
  for(const evt of ['display-added','display-removed','display-metrics-changed'])screen.on(evt,()=>{
-  unavailable.clear();confirmed='';scanDue=0;refresh();panel('syncDisplayCount',screen.getAllDisplays().length)
+  fitGame();unavailable.clear();confirmed='';scanDue=0;refresh();panel('syncDisplayCount',screen.getAllDisplays().length)
  })
  for(const evt of ['lock-screen','suspend'])powerMonitor.on(evt,()=>{sleeping=true;refresh()})
  for(const evt of ['unlock-screen','resume'])powerMonitor.on(evt,()=>{sleeping=false;scanDue=0;refresh()})

@@ -4,10 +4,11 @@ const gameLibrary=[
  {id:'practice',title:'单人练习',mount:root=>mountPool(root,false)},
  {id:'eight',title:'双人八球',mount:root=>mountPool(root,true)}
 ]
-let gameDispose,gameBook,oldScroll=0
+const $=id=>document.getElementById(id)
+const send=(cmd,value=null)=>window.webkit.messageHandlers.app.postMessage({cmd,value})
+let gameDispose,gameBook
 function storeGames(){
- state.arcade=JSON.stringify(gameBook)
- send('arcade',state.arcade)
+ send('arcade',JSON.stringify(gameBook))
 }
 function switchGame(entry){
  gameDispose?.()
@@ -17,23 +18,18 @@ function switchGame(entry){
  gameDispose=entry.mount($('gameView'))
  storeGames()
 }
-function toggleGame(enabled){
- if(enabled===playing||document.querySelector('dialog[open]'))return
- if(expanded)expandPreview()
- if(!enabled){
-  gameDispose?.();gameDispose=null
-  $('gameRoom')?.remove()
-  playing=false;render();$('area').scrollTop=oldScroll
-  return
- }
- try{gameBook=JSON.parse(state.arcade)}catch{gameBook=null}
+function leaveGame(){
+ gameDispose?.();gameDispose=null
+ send('leaveGame')
+}
+$('leaveGame').onclick=leaveGame
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog[open]'))leaveGame()
+})
+function startGame(save){
+ if(gameDispose)return
+ try{gameBook=JSON.parse(save)}catch{gameBook=null}
  if(!gameBook||gameBook.format!==1)gameBook={format:1,sound:false}
- oldScroll=$('area').scrollTop
- endPreview()
- playing=true;nav()
- $('pinned').replaceChildren()
- document.querySelector('.library').insertAdjacentHTML('beforeend',
-  '<section id="gameRoom"><div id="gameModes" role="group" aria-label="选择游戏"></div><div id="gameView"></div></section>')
  for(const entry of gameLibrary){
   const button=document.createElement('button')
   button.dataset.id=entry.id

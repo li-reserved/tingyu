@@ -1,23 +1,21 @@
-body.gaming{padding-bottom:20px}
-.gaming :is(#nav,#toolbar,#area,aside,footer){display:none}
-.gaming main{grid-template-columns:minmax(0,1fr)}
+body.deskGame{padding:0;background:#101d20;--bar:clamp(60px,7.6vh,84px);--inset:clamp(18px,2.5vw,64px)}
 #gameRoom{
  --gold:#f6d799;--sub:#abbbba;--lineGame:#ffffff24;
  flex:1;min-height:0;position:relative;color:#f5f6f1;isolation:isolate;
  background:radial-gradient(ellipse at 49% 32%,#243e3c,#132728 58%,#101d20 98%);
- border-radius:21px;box-shadow:inset 0 1px 0 #ffffff10;overflow:hidden
+ padding:0;overflow:hidden
 }
-#gameView{position:absolute;inset:0;display:grid;grid-template-rows:62px minmax(0,1fr) 65px}
+#gameView{position:absolute;inset:0;display:grid;grid-template-rows:var(--bar) minmax(0,1fr) var(--bar)}
 .clubBar,.clubFoot,.clubBar h1,.clubTools,.clubTools button,#poolStats,#powerBox,#gameModes,.player{display:flex;align-items:center}
-.clubBar,.clubFoot{justify-content:space-between;padding:0 clamp(16px,2.45vw,38px);position:relative}
+.clubBar,.clubFoot{justify-content:space-between;padding:0 var(--inset);position:relative}
 .clubBar h1{font-size:19px;font-weight:600;gap:10px;letter-spacing:2px}
 .clubBar h1 i{border:1px solid #b6995d;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;font:bold 14px Arial;color:#20211c;letter-spacing:0;background:radial-gradient(circle,var(--gold) 0 46%,transparent 48%);box-shadow:inset 0 0 0 3px #e9ba650d}
-.clubTools{gap:7px}
+.clubTools{gap:7px;margin-right:122px}
 .clubTools button{font-size:12px;border-radius:8px;height:31px;padding:0 10px;gap:6px;color:#deebe7}
 .clubTools button:hover,#gameModes button:hover{background:#ffffff14;color:#fff}
 #soundBtn[aria-pressed=true]{color:var(--gold)}
 .clubTools svg{width:16px;height:16px;stroke-width:1.6}
-#gameModes{position:absolute;top:31px;left:50%;transform:translate(-50%,-50%);padding:3px;background:#08161688;box-shadow:inset 0 0 0 1px #ffffff17;border-radius:12px;z-index:2}
+#gameModes{position:absolute;top:calc(var(--bar)/2);left:50%;transform:translate(-50%,-50%);padding:3px;background:#08161688;box-shadow:inset 0 0 0 1px #ffffff17;border-radius:12px;z-index:2}
 #gameModes button{font-size:13px;color:#b7c7c2;border-radius:9px;height:30px;min-width:98px;padding:0 14px}
 #gameModes button[aria-pressed=true]{background:#ffe1a8;color:#33281a;font-weight:650;box-shadow:0 1px 4px #020e0d42}
 #playMat{margin:0 clamp(12px,2.2vw,34px);min-height:0;display:grid;place-items:center;grid-template:100% / 100%}
@@ -48,4 +46,30 @@ body.gaming{padding-bottom:20px}
  #gameView{grid-template-rows:48px minmax(0,1fr) 49px}
  #gameModes{top:24px}
  #gameModes button{height:27px;min-width:88px}
+}
+
+#leaveGame{position:absolute;top:calc(var(--bar)/2 - 16px);right:var(--inset);height:32px;border:1px solid #ffffff36;border-radius:9px;padding:0 10px;color:#fff;background:#ffffff0b}
+#leaveGame:hover{background:#ffffff22}
+#leaveGame kbd{font:11px system-ui;color:var(--sub)}
+@media(max-height:680px){body.deskGame{--bar:48px}}
+@media(min-width:1350px){
+ .clubFoot,.clubTools button,#gameModes button{font-size:14px}
+ #poolHint{font-size:15px}
+ .clubBar h1{font-size:22px}
+ #gameModes button{min-width:118px;height:34px}
+}
+@media(max-width:940px){
+ #gameModes{left:40%}
+ .clubTools{gap:0;margin-right:90px}
+ .clubTools button{padding:0 6px}
+ #leaveGame kbd{display:none}
+ #gameModes button{padding:0 5px;min-width:74px}
+}
+@media(max-width:700px){
+ .clubBar h1{display:none}
+ #gameModes{left:var(--inset);transform:translateY(-50%)}
+ .clubBar{justify-content:flex-end}
+ #powerBox div{display:none}
+ #poolHint{font-size:11px}
+ #poolStats{gap:8px}
 }

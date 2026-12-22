@@ -29,6 +29,7 @@ exports.mount=(win,d,check=false)=>{
  const handle=win.getNativeWindowHandle().readBigUInt64LE()
  return request([check?'check':'mount',handle,d.x,d.y,d.width,d.height].join(' '))
 }
+exports.lowerGame=win=>request('lowerGame '+win.getNativeWindowHandle().readBigUInt64LE())
 exports.stop=()=>{worker?.proc.kill()}
 
 // Compatibility mode never reparents a Chromium window. Each monitor gets

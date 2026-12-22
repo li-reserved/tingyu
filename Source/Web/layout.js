@@ -17,7 +17,7 @@ function receiveLayout(layouts){
  if(changed){
   if($('layoutDialog'))fillLayoutScreens()
   if(simulate&&layoutScreen().key!==old){simulate=false;controls()}
-  if(!playing&&$('previewBar'))previewBar()
+  if($('previewBar'))previewBar()
  }
  if($('layoutDialog'))mapZones()
  fit()

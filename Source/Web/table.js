@@ -3,6 +3,7 @@ function poolArtist(board,layer){
  const {W,H,R,pockets}=Billiards
  const palette=['#fffbea','#ffb414','#164ada','#e83023','#8133b7','#ff7010','#088c56','#9d1d39','#161927']
  const full=Math.PI*2
+ function rng(seed){return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)}
  let g,ratio=1
  function disk(x,y,r,color,stroke,width=1){
   g.beginPath();g.arc(x,y,r,0,full)
@@ -64,7 +65,9 @@ function poolArtist(board,layer){
   rect(-27,-27,1054,554,22,spot(470,205,611,'#148e79','#0b806e','#056459','#044438'))
   g.clip()
   // Seeded fibre grain stays fixed as the balls move.
-  const noise=surface(224,224),n=noise.getContext('2d'),data=n.createImageData(224,224),rand=rng(4538)
+  const noise=document.createElement('canvas')
+  noise.width=noise.height=224
+  const n=noise.getContext('2d'),data=n.createImageData(224,224),rand=rng(4538)
   for(let i=0;i<data.data.length;i+=4){
    data.data[i]=data.data[i+1]=data.data[i+2]=rand()>.53?255:0
    data.data[i+3]=rand()*15

@@ -13,33 +13,69 @@ func smoke(_ app:Tingyu) {
         }
     }
     func checkPool(){
-        run(app.ui, """
-            $('gameSwitch').click()
-            document.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',bubbles:true}))
-            playing && !!$('poolLive') && catalog.length===25
-            """){v in
-            check(v as? Bool == true,"pool and wallpaper catalog")
-            wait(0.32){
-                run(app.ui, """
-                    document.dispatchEvent(new KeyboardEvent('keyup',{code:'Space',bubbles:true}))
-                    document.querySelector('#gameModes [data-id=eight]').click()
-                    JSON.parse(state.arcade).practice.shots===1 && gameBook.selected==='eight'
+        // The previous check enabled only the primary wallpaper. Start the game on that display.
+        let wallpaper=app.state.id
+        let primary=NSScreen.screens[0].visibleFrame
+        app.panel.setFrameOrigin(NSPoint(x:primary.minX+10,y:primary.minY+10))
+        app.show()
+        func resume(){
+            app.openGame()
+            wait(1.1){
+                guard let game=app.game else{exit(11)}
+                run(game.web,"""
+                    const eight=gameBook.selected==='eight'
+                    document.querySelector('#gameModes [data-id=practice]').click()
+                    const saved=gameBook.practice.shots===1
+                    document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+                    eight&&saved
                     """){v in
-                    check(v as? Bool == true,"finish shot and switch games")
+                    check(v as? Bool==true,"restore both games")
                     wait(0.5){
-                        check(app.state.arcade?.contains("practice")==true,"native pool save")
-                        app.ui.reload()
-                        wait(1.6){
-                            run(app.ui, """
-                                toggleGame(true)
-                                const resumedEight=gameBook.selected==='eight'
-                                document.querySelector('#gameModes [data-id=practice]').click()
-                                const restoredPractice=gameBook.practice.shots===1
-                                toggleGame(false);jump(0);selection('pond')
-                                resumedEight && restoredPractice && !playing && !!$('preview') && !$('poolLive')
-                                """){v in
-                                check(v as? Bool == true,"restore both games and return to wallpaper")
-                                app.restore();exit(0)
+                        check(app.game==nil && app.state.id==wallpaper,"Escape restores desktop")
+                        app.restore();exit(0)
+                    }
+                }
+            }
+        }
+        run(app.ui,"$('gameSwitch').click();!$('poolLive')&&catalog.length===25"){v in
+            check(v as? Bool==true,"game leaves the wallpaper library")
+            wait(1.1){
+                guard let game=app.game,let screen=game.window.screen else{exit(10)}
+                check(game.window.isVisible && !app.panel.isVisible && game.window.frame==screen.frame && game.web.frame.size==screen.visibleFrame.size,"desktop bounds, Dock and menu")
+                check(game.window.canBecomeKey && !game.window.ignoresMouseEvents,"interactive desktop")
+                guard let wall=app.walls.first(where:{$0.displayKey==game.displayKey})?.web else{exit(12)}
+                run(wall,"config.paused"){v in check(v as? Bool==true,"covered wallpaper suspended")}
+                run(game.web,"""
+                    document.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',bubbles:true}))
+                    document.getElementById('poolLive').width>400
+                    """){v in
+                    check(v as? Bool==true,"independent game surface")
+                    wait(0.35){
+                        run(game.web,"""
+                            document.dispatchEvent(new KeyboardEvent('keyup',{code:'Space',bubbles:true}))
+                            document.querySelector('#gameModes [data-id=eight]').click()
+                            gameBook.practice.shots===1 && gameBook.selected==='eight'
+                            """){v in
+                            check(v as? Bool==true,"settle stroke on switch")
+                            wait(1.1){
+                                check(app.ui==nil && app.state.arcade?.contains("practice")==true,"library released and game saved")
+                                let other=NSWindow(contentRect:NSRect(x:120,y:120,width:200,height:90),styleMask:.titled,backing:.buffered,defer:false)
+                                other.isReleasedWhenClosed=false
+                                other.makeKeyAndOrderFront(nil)
+                                check(game.window.level.rawValue==Int(CGWindowLevelForKey(.desktopIconWindow))+1,"unfocused table moves behind other apps")
+                                other.close()
+                                app.openGame()
+                                wait(0.4){
+                                    check(game.window.level == .normal && game.window.isKeyWindow,"resume desktop game from menu")
+                                    game.web.evaluateJavaScript("$('leaveGame').click()")
+                                }
+                                wait(1.1){
+                                    check(app.game==nil && !game.window.isVisible && app.state.id==wallpaper,"exit button restores desktop")
+                                    run(wall,"!config.paused"){v in
+                                        check(v as? Bool==true,"original wallpaper resumes")
+                                        resume()
+                                    }
+                                }
                             }
                         }
                     }
@@ -47,7 +83,7 @@ func smoke(_ app:Tingyu) {
             }
         }
     }
-    wait(43){exit(7)}
+    wait(54){exit(7)}
     let monitor=CGRect(x:-1900,y:-250,width:1900,height:1024)
     let sample=sceneGeometry(monitor,[DesktopItem(point:CGPoint(x:-1850,y:-204),isFolder:true)], [CGRect(x:-400,y:15,width:360,height:180)], [[0.75,0.5,0.14,0.1]])
     check(sample.count==3 && sample[0][3]==1 && sample[1][3]==2 && sample[2][3]==3 && abs(sample[1][4]-360.0/1900)<0.001,"secondary monitor + widget extents + manual area")
@@ -162,7 +198,6 @@ func smoke(_ app:Tingyu) {
                                         app.replayGrowth()
                                         run(web,"glCache.get(wall).engine.progress<0.2 && draw.gpu && !window.glError"){v in
                                             check(v as? Bool==true,"menu restarts live growth")
-                                            app.restore()
                                             checkPool()
                                         }
                                     }

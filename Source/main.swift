@@ -6,6 +6,7 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
     let updates = UpdateChecker()
     var state=Settings()
     var library=[String:[String:String]]()
+    var game:DesktopGame?
     var panel:NSWindow!
     var ui:WKWebView!
     var status:NSStatusItem!
@@ -84,7 +85,7 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
         let menu=NSMenu(),a=NSMenu(),edit=NSMenu(title:"编辑")
         menu.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu=a
         a.addItem(withTitle:"打开壁纸库",action:#selector(show),keyEquivalent:"0").target=self
-        a.addItem(withTitle:"游戏模式 · 台球",action:#selector(openGame),keyEquivalent:"g").target=self
+        a.addItem(withTitle:"游戏模式 · 桌面台球",action:#selector(openGame),keyEquivalent:"g").target=self
         a.addItem(withTitle:"检查更新…",action:#selector(checkForUpdates),keyEquivalent:"").target=self
         a.addItem(withTitle:"关闭窗口",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
         a.addItem(.separator())
@@ -108,8 +109,9 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
     func statusMenu(){
         let m=NSMenu()
         m.addItem(withTitle:"打开汀屿",action:#selector(show),keyEquivalent:"").target=self
-        m.addItem(withTitle:"游戏模式 · 台球",action:#selector(openGame),keyEquivalent:"").target=self
-        if !state.id.isEmpty{
+        m.addItem(withTitle:game==nil ? "游戏模式 · 桌面台球":"返回桌面台球",action:#selector(openGame),keyEquivalent:"").target=self
+        if game != nil {m.addItem(withTitle:"退出游戏，恢复桌面",action:#selector(closeGame),keyEquivalent:"").target=self}
+        if game==nil && !state.id.isEmpty{
             let opts=state.options?[state.id]
             if !state.paused && growthIDs.contains(state.id) && opts?["growth"] != 0 {
                 m.addItem(withTitle:"重播桌面生长动画",action:#selector(replayGrowth),keyEquivalent:"").target=self
@@ -126,11 +128,14 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
             w.web?.evaluateJavaScript("replayDesktop()")
         }
     }
+    @objc func closeGame(){game?.exitGame()}
     @objc func openGame(){
-        show()
-        if uiLoaded {js("toggleGame(true)")} else {requestedGame=true}
+        if let game {game.present();return}
+        let underPointer=NSScreen.screens.first{NSMouseInRect(NSEvent.mouseLocation,$0.frame,false)}
+        guard let screen=(panel.isVisible ? panel.screen:underPointer) ?? NSScreen.main else{return}
+        game=DesktopGame(self,screen:screen)
+        statusMenu()
     }
-    var requestedGame=false
     private var releasePanel:DispatchWorkItem?
     private func loadPanel(){
         releasePanel?.cancel();releasePanel=nil
@@ -148,28 +153,34 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
         guard notification.object as? NSWindow === panel else{return}
         schedulePanelRelease()
     }
-    private func schedulePanelRelease(){
+    func schedulePanelRelease(){
         releasePanel?.cancel()
         let task=DispatchWorkItem { [weak self] in
             guard let self,!self.panel.isVisible,let view=self.ui else{return}
             view.configuration.userContentController.removeScriptMessageHandler(forName:"app")
             view.navigationDelegate=nil;view.stopLoading()
             self.panel.contentView=nil;self.ui=nil
-            self.uiLoaded=false;self.lastLayout="";self.requestedGame=false
+            self.uiLoaded=false;self.lastLayout=""
         }
         releasePanel=task
         DispatchQueue.main.asyncAfter(deadline:.now()+2,execute:task)
     }
     @objc func show(){
+        game?.exitGame()
         loadPanel()
         NSApp.activate(ignoringOtherApps:true)
         panel.makeKeyAndOrderFront(nil)
         if uiLoaded { refresh() }
     }
-    func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool{show();return true}
+    func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool{if let game {game.present()}else{show()};return true}
     @objc func togglePause(){state.paused.toggle();refresh();save();js("setDesktopPause("+json(state.paused)+")")}
     @objc func restore(){state.id="";state.paused=false;rebuild();js("applied('')")}
-    @objc func screensChanged(){rebuild();js("state.screens=\(NSScreen.screens.count);nav()")}
+    @objc func screensChanged(){
+        if let game {
+            if let screen=NSScreen.screens.first(where:{screenKey($0)==game.displayKey}) {game.resize(screen)}
+            else {game.exitGame()}
+        }
+        rebuild();js("state.screens=\(NSScreen.screens.count);nav()")}
     @objc func sleep(){sleeping=true;refresh()}
     @objc func wake(){sleeping=false;refresh()}
     func save(){
@@ -216,7 +227,7 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
     }
     func rotateIfNeeded(){
         let delays=[0,300,900,1800,3600,7200,21600]
-        guard let i=state.interval,delays.indices.contains(i),i>0,!sleeping,!state.paused,state.current==nil,
+        guard game==nil,let i=state.interval,delays.indices.contains(i),i>0,!sleeping,!state.paused,state.current==nil,
               Date().timeIntervalSince(rotationStart)>=Double(delays[i]),themes.count>1 else{return}
         let favorites=themes.filter{state.favs.contains($0)}
         let pool=favorites.count>=2 ? favorites:themes
@@ -256,7 +267,7 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
         guard !walls.isEmpty else{return}
         rotateIfNeeded()
         let frames=(state.auto || state.maximized==true) && !sleeping && !state.paused ? windowFrames():[]
-        for w in walls{w.update(state,state.icons ? coords:[],frames,sleeping:sleeping,widgets:widgets)}
+        for w in walls{w.update(state,state.icons ? coords:[],frames,sleeping:sleeping || game?.displayKey==w.displayKey,widgets:widgets)}
         
     }
     func readIcons(){
@@ -310,7 +321,6 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
         if !panel.isVisible && CommandLine.arguments.contains("--background"){schedulePanelRelease()}
         #endif
         js("receive("+json(obj)+")")
-        if requestedGame {requestedGame=false;js("toggleGame(true)")}
         if !pending.isEmpty {toast(pending);pending=""}
     }
     func webViewWebContentProcessDidTerminate(_ webView:WKWebView){webView.reload()}
@@ -363,9 +373,7 @@ final class Tingyu:NSObject,NSApplicationDelegate,NSWindowDelegate,WKScriptMessa
         case "favs":state.favs=v as? [String] ?? []
         case "multi":state.multi=b;switchWallpaper();return
         case "auto":state.auto=b
-        case "arcade":
-            guard let value=v as? String,value.utf8.count<=65536 else{return}
-            state.arcade=value;save();return
+        case "openGame":openGame();return
         case "growthThemes":growthIDs=Set(v as? [String] ?? []);statusMenu();return
         case "catalog":themes=v as? [String] ?? [];return
         case "interval":state.interval=v as? Int;rotationStart=Date()

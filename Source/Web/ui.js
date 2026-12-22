@@ -32,7 +32,7 @@ function returnCurrent(){
  jump(section(chosen));showCurrent()
 }
 const cycles=['关闭','5 分钟','15 分钟','30 分钟','1 小时','2 小时','6 小时']
-let playing=false,expanded=false,lastInterval=4
+let expanded=false,lastInterval=4
 function receive(s){
  state=s;send('catalog',homeThemes);send('growthThemes',growthThemes);chosen=all().some(a=>a.id===s.id)?s.id:'pond'
  tab=section(chosen)
@@ -40,7 +40,6 @@ function receive(s){
 }
 function toast(t){$('toast').innerText=t;$('toast').style.display='block';clearTimeout(timer);timer=setTimeout(()=>$('toast').style.display='none',2450)}
 function jump(i){
- if(playing)toggleGame(false)
  if(expanded)expandPreview()
  if(i===0&&!homeThemes.includes(chosen))chosen=homeThemes.includes(state.id)?state.id:'field'
  if(i===4&&!extraThemes.includes(chosen))chosen=extraThemes.includes(state.id)?state.id:extraThemes[0]
@@ -65,15 +64,12 @@ function showCurrent(){
  if(bounds.bottom>box.bottom+2||bounds.top<box.top)tile.scrollIntoView({block:'center'})
 }
 function nav(){
- document.body.classList.toggle('gaming',playing)
- $('themesLink').classList.toggle('current',!playing)
- $('gameSwitch').checked=playing
- $('headTools').innerHTML=playing?'<button class="tool" onclick="toggleGame(false)">'+icon('back')+'返回主题</button>':'<button class="tool" onclick="send(\'import\')">'+icon('add')+'导入</button>'
+ $('themesLink').classList.add('current')
+ $('headTools').innerHTML='<button class="tool" onclick="send(\'import\')">'+icon('add')+'导入</button>'
  $('nav').innerHTML=[0,4,1,2,3].map(i=>'<button onclick="jump('+i+')" class="'+(tab===i?'active':'')+'">'+titles[i]+(i===1&&state.favs.length?'<small>'+state.favs.length+'</small>':'')+'</button>').join('')
  let current=all().find(a=>a.id===state.id)
  $('now').innerHTML=icon('display')+'<b>'+esc(current?.name||'系统壁纸')+'</b>'+(state.paused&&current?'已暂停':'')+'<i></i>'+(state.multi?state.screens:1)+' 台显示器'+(current?'<button onclick="restoreDesktop()">恢复系统壁纸</button>':'')
- $('foot').innerHTML=playing?'<span id="saveStatus">进度保存在本机</span>':'<button onclick="jump(3);openLayout()">'+icon('grid')+'桌面布局</button><span>汀屿 4.10.0</span>'
- if(playing)return
+ $('foot').innerHTML='<button onclick="jump(3);openLayout()">'+icon('grid')+'桌面布局</button><span>汀屿 4.10.1</span>'
  let freq=state.interval||0
  if(freq)lastInterval=freq
  let tools=tab===0?'<label class="cycle">随机模式<input type="checkbox" role="switch" '+(freq?'checked':'')+' onchange="change(\'interval\',this.checked?lastInterval:0)"></label>'+(freq?'<select aria-label="随机间隔" onchange="change(\'interval\',+this.value)">'+cycles.map((l,i)=>i?'<option value="'+i+'" '+(freq===i?'selected':'')+'>'+l+'</option>':'').join('')+'</select>':'')+'<select aria-label="筛选分类" id="filters" onchange="filter(this.value)">'+['全部','水景','林野','天空','地图','设计'].map(k=>'<option value="'+k+'" '+(k===cat?'selected':'')+'>'+(k==='全部'?'全部分类':k)+'</option>').join('')+'</select>':tab===4?'更多主题 · '+extraThemes.length+' 款':tab===3?'通用设置':tab===2?state.files.length+' 个本地主题':state.favs.length+' 个收藏'
@@ -82,17 +78,16 @@ function nav(){
 function setDesktopPause(paused){
  state.paused=paused
  nav()
- if(!playing)previewBar()
+ previewBar()
 }
 function pause(){setDesktopPause(!state.paused);send('paused',state.paused)}
 function restoreDesktop(){applied('');send('apply','');toast('已恢复系统壁纸')}
 function apply(){
- if(playing)return
  const id=chosen
  if(state.id===id)return restoreDesktop()
  state.paused=false;applied(id);send('apply',id)
 }
-function applied(id){state.id=id;if(!id)state.paused=false;nav();if(!playing){controls();markSelection();previewBar()}}
+function applied(id){state.id=id;if(!id)state.paused=false;nav();controls();markSelection();previewBar()}
 function imported(files,id){state.files=files;chosen=id;jump(2)}
 function removeFile(id){
  if(state.id===id)restoreDesktop()
@@ -112,7 +107,7 @@ function star(id=chosen){
 }
 function controls(){
  const a=all().find(a=>a.id===chosen)
- if(!a||playing)return
+ if(!a)return
  let fav=state.favs.includes(chosen),on=state.id===chosen,local=chosen.startsWith('file-')
  let canShuffle=!local&&chosen!=='glass'
  let tool=(click,g,label,cls='')=>'<button class="tool '+cls+'" onclick="'+click+'">'+icon(g)+label+'</button>'
@@ -170,7 +165,7 @@ function replayGrowth(){
 }
 function fit(){
  let cv=$('preview')
- if(!cv||playing)return
+ if(!cv)return
  const ratio=max(.5,min(3.6,layoutScreen().ratio))
  $('hero').style.aspectRatio=String(ratio)
  $('hero').style.maxWidth=((expanded?innerHeight-182:min(300,innerHeight*.34))*ratio)+'px'
@@ -222,7 +217,6 @@ function expandPreview(){
 document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.key!=='Escape'||document.querySelector('dialog[open]'))return
  if(expanded)expandPreview()
- else if(playing)toggleGame(false)
 })
 function previewBar(){
  let a=all().find(a=>a.id===chosen),local=chosen.startsWith('file-')
@@ -278,7 +272,6 @@ function grid(){
 }
 function render(){
  appearance();nav()
- if(playing)return
  if(tab===3)settings()
  else grid()
  preview()
@@ -292,7 +285,7 @@ function settings(){
  let row=(label,h,html)=>'<label class="row"><div><b>'+label+'</b><small>'+h+'</small></div>'+html+'</label>'
  let toggle=(k,l,h)=>row(l,h,'<input type="checkbox" '+(state[k]?'checked':'')+' onchange="change(\''+k+'\',this.checked)">')
  let slide=(k,l,h,a,b,step)=>row(l,h,'<input type="range" value="'+state[k]+'" min="'+a+'" max="'+b+'" step="'+step+'" oninput="this.nextElementSibling.textContent=Math.round(this.value*100)+\'%\'" onchange="change(\''+k+'\',Number(this.value))"><output>'+round(state[k]*100)+'%</output>')
- $('area').innerHTML=desktopSettings(toggle)+'<div class="group">'+toggle('multi','在所有显示器上显示','关闭后只在主显示器上绘制。')+toggle('auto','全屏自动暂停','其他窗口覆盖整块屏幕时，暂停该屏幕的内置动画和视频。')+toggle('maximized','窗口最大化时暂停','当前屏幕工作区被单个窗口覆盖时暂停。')+toggle('fluid','流畅动画','开启后最高 60 帧，默认最高 30 帧。节能模式优先。')+choices('quality','壁纸清晰度',['高清','均衡','超清'],'高清最高 960 万像素，均衡 370 万，超清 1650 万。按屏幕实际分辨率绘制，节能模式优先。')+toggle('eco','节能模式','降低内置场景的渲染分辨率和帧率。')+'</div><div class="group">'+choices('interval','随机轮换',['关闭','每 5 分钟','每 15 分钟','每 30 分钟','每小时','每 2 小时','每 6 小时'],'默认轮换 15 款主题。收藏两款以上默认主题后只在其中轮换。')+choices('appearance','界面外观',['跟随系统','浅色','深色'],'仅影响汀屿的设置窗口。')+slide('speed','播放速度','适用于内置场景和视频。',.25,2,.05)+slide('dim','压暗壁纸','让桌面文件名更清楚。',0,.75,.05)+'</div><div class="group">'+toggle('autoUpdates','自动检查更新','使用汀屿窗口时每天向 GitHub 检查一次正式版。发现新版时提醒你。')+'<div class="row"><div><b>汀屿 4.10.0</b><small>点击「下载并安装」后，校验通过即自动更新并重启。</small></div><button class="tool" onclick="toast(\'正在检查更新…\');send(\'checkUpdate\')">检查更新</button></div></div><p class="note">汀屿 4.10.0　·　macOS 版<br>海岸和草甸基于 Deskland Preview 开源项目改编（GPLv3），与原项目各自独立。<br>关闭窗口后可从菜单栏重新打开。退出时自动恢复系统桌面。<br>本地导入使用文件原路径。HTML 可访问所选文件夹内的资源，请使用独立文件夹，仅打开可信内容。</p>'
+ $('area').innerHTML=desktopSettings(toggle)+'<div class="group">'+toggle('multi','在所有显示器上显示','关闭后只在主显示器上绘制。')+toggle('auto','全屏自动暂停','其他窗口覆盖整块屏幕时，暂停该屏幕的内置动画和视频。')+toggle('maximized','窗口最大化时暂停','当前屏幕工作区被单个窗口覆盖时暂停。')+toggle('fluid','流畅动画','开启后最高 60 帧，默认最高 30 帧。节能模式优先。')+choices('quality','壁纸清晰度',['高清','均衡','超清'],'高清最高 960 万像素，均衡 370 万，超清 1650 万。按屏幕实际分辨率绘制，节能模式优先。')+toggle('eco','节能模式','降低内置场景的渲染分辨率和帧率。')+'</div><div class="group">'+choices('interval','随机轮换',['关闭','每 5 分钟','每 15 分钟','每 30 分钟','每小时','每 2 小时','每 6 小时'],'默认轮换 15 款主题。收藏两款以上默认主题后只在其中轮换。')+choices('appearance','界面外观',['跟随系统','浅色','深色'],'仅影响汀屿的设置窗口。')+slide('speed','播放速度','适用于内置场景和视频。',.25,2,.05)+slide('dim','压暗壁纸','让桌面文件名更清楚。',0,.75,.05)+'</div><div class="group">'+toggle('autoUpdates','自动检查更新','使用汀屿窗口时每天向 GitHub 检查一次正式版。发现新版时提醒你。')+'<div class="row"><div><b>汀屿 4.10.1</b><small>点击「下载并安装」后，校验通过即自动更新并重启。</small></div><button class="tool" onclick="toast(\'正在检查更新…\');send(\'checkUpdate\')">检查更新</button></div></div><p class="note">汀屿 4.10.1　·　macOS 版<br>海岸和草甸基于 Deskland Preview 开源项目改编（GPLv3），与原项目各自独立。<br>关闭窗口后可从菜单栏重新打开。退出时自动恢复系统桌面。<br>本地导入使用文件原路径。HTML 可访问所选文件夹内的资源，请使用独立文件夹，仅打开可信内容。</p>'
  syncInfo()
 }
 render()

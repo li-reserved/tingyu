@@ -31,7 +31,7 @@ async function build(){
   .replace("'已应用到桌面'", "(state.partial?'部分显示器已连接':'已连接桌面')")
   .replace('function receive(s){','function desktopReady(id,n,total){state.partial=n<total?n:0;applied(id)}\nfunction connectionMode(enabled){state.compat=enabled;if(tab===3)settings()}\nfunction receive(s){')
   .replace('支持图片、GIF、MP4、MOV 和可信的离线 HTML。','支持图片、GIF、MP4 和 WebM 等本地媒体。')
-  .replace('从菜单栏','从右下角托盘').replace('HTML 可访问所选文件夹内的资源，请使用独立文件夹，仅打开可信内容。','支持的编码取决于内置播放器。').replace('汀屿 4.10.0　·　macOS 版','汀屿 4.10.0　·　Windows 版')+
+  .replace('从菜单栏','从右下角托盘').replace('HTML 可访问所选文件夹内的资源，请使用独立文件夹，仅打开可信内容。','支持的编码取决于内置播放器。').replace('汀屿 4.10.1　·　macOS 版','汀屿 4.10.1　·　Windows 版')+
   '\nfunction syncDisplayCount(n){state.screens=n;nav()}\n')
  edit('layout.js',s=>s.replace("toggle('icons','适配文件和文件夹','读取 Finder 图标坐标和类型。自动排列时缺失的位置按网格估算，不读取文件名或内容。')+toggle('widgets','适配桌面小组件','按组件的实际边界生成云团、沙洲或林间空地。相邻的区域会自然连接。')","toggle('icons','适配桌面图标','读取资源管理器的图标范围，预览统一用文件夹表示。桌面小组件可在校准布局中手动框选。')")
   .replace(/count.textContent='共 '.*$/m,"count.textContent='检测到 '+zones.filter(z=>z[3]<2).length+' 个桌面图标，另有 '+zones.filter(z=>z[3]===3).length+' 个手动区域。'")
@@ -45,7 +45,7 @@ async function build(){
  resedit.Resource.IconGroupEntry.replaceIconsForResource(res.entries,group.id,group.lang,icons)
  const vi=resedit.Resource.VersionInfo.fromEntries(res.entries)[0]
  const lang=vi.getAllLanguagesForStringValues()[0]
- vi.setFileVersion(4,10,0,0,lang.lang);vi.setProductVersion(4,10,0,0,lang.lang)
+ vi.setFileVersion(4,10,1,0,lang.lang);vi.setProductVersion(4,10,1,0,lang.lang)
  vi.setStringValues(lang,{ProductName:'汀屿',FileDescription:'汀屿 · 本地动态壁纸',OriginalFilename:'Tingyu.exe',InternalName:'Tingyu',CompanyName:'Tingyu',LegalCopyright:'Tingyu • GPLv3'})
  vi.outputToResourceEntries(res.entries);res.outputResource(exe)
  fs.writeFileSync(p.join(dest,'Tingyu.exe'),Buffer.from(exe.generate()))
