@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>汀屿</title>
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="game.css">
+</head>
+<body>
+<div id="drag" onmousedown="send('drag')"></div>
+<main>
+ <section class="library">
+  <header>
+   <div class="brand"><img src="mark.svg" alt="">汀屿</div>
+   <button id="themesLink" onclick="jump(0)">主题</button>
+   <label id="gameLink">游戏模式<input id="gameSwitch" type="checkbox" role="switch" onchange="toggleGame(this.checked)"></label>
+   <div class="spacer"></div><div id="headTools"></div>
+  </header>
+  <div id="nav"></div>
+  <div id="toolbar"></div>
+  <div id="area"></div>
+ </section>
+ <aside>
+  <div id="pinned"></div>
+  <div id="sidebar">
+   <div id="buttons"></div>
+   <div id="editor"></div>
+  </div>
+  <div id="action"></div>
+ </aside>
+</main>
+<footer><div id="now"></div><div class="spacer"></div><div id="foot"></div></footer>
+<div id="toast" role="status"></div>
+<script src="art.js"></script><script src="effects.js"></script><script src="pond3.js"></script><script src="alpine.js"></script><script src="holiday.js"></script><script src="celestial.js"></script><script src="haze.js"></script><script src="weather.js"></script><script src="canopy.js"></script><script src="clouds3.js"></script><script src="city3.js"></script><script src="chart3.js"></script><script src="open/loader.js"></script><script src="open/beach.js"></script><script src="open/meadow.js"></script><script src="living.js"></script><script src="growth.js"></script><script src="panel.js"></script><script src="layout.js"></script><script src="island.js"></script><script src="treasures.js"></script><script src="game.js"></script><script src="ui.js"></script>
+</body></html>

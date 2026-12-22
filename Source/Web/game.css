@@ -1,0 +1,75 @@
+body.gaming{--panel:clamp(277px,27vw,350px);--gap:22px}
+.gaming :is(#nav,#toolbar,#area,#pinned,#sidebar){display:none}
+#islandStage{display:flex;flex:1;min-height:0;flex-direction:column;gap:16px}
+.gameHeading,.planTitle,.planHead,.cost,.milestones>div,#stock,#stock>div,#album{display:flex;align-items:center}
+.gameHeading{gap:13px;min-height:36px}
+.gameHeading h1,.planTitle h2{font-size:23px;font-weight:600;letter-spacing:.035em}
+.gameHeading small,.planHead small,.albumLabel span{font-size:12px;color:var(--muted)}
+#coast{isolation:isolate;flex:1;min-height:0;overflow:hidden;border-radius:22px;position:relative;background:linear-gradient(#57caca,#369db5)}
+#shoreCanvas,#pickupLayer{position:absolute;display:block;inset:0;width:100%;height:100%}
+#stock{position:absolute;top:14px;left:16px;gap:9px;color:#375057}
+#stock>div{border-radius:18px;gap:6px;padding:4px 12px 4px 6px;font-size:12px;background:#fffdf1e8;box-shadow:0 2px 8px #25453c30;backdrop-filter:blur(9px);border:1px solid #fff8}
+#stock b{color:#1e3d45;font-variant-numeric:tabular-nums;font-size:15px}
+.treasure{width:26px;height:26px;fill:none;stroke:none}
+.drop{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);width:clamp(36px,3.8vw,58px);aspect-ratio:1;animation:appear .4s cubic-bezier(.3,.9,.4,1.4);border-radius:50%;background:#fff9dd7d;border:1px solid #fffc;box-shadow:0 2px 6px #362b112f,0 0 12px #fffeca7d}
+.drop.rare{background:radial-gradient(#fff9be,#ffdf877d);border-color:#ffef96;box-shadow:0 0 14px #ffdf5d,inset 0 0 6px #fff}
+.drop:active:not(:disabled){transform:translate(-50%,-50%) scale(.85)}
+.drop span{display:block;width:86%;height:86%;animation:bob 2.3s var(--delay) ease-in-out infinite;filter:drop-shadow(0 2px 2px #57391345)}
+.drop .treasure{width:100%;height:100%;transition:transform .17s}
+.drop:hover .treasure,.drop:focus-visible .treasure{transform:scale(1.22) rotate(6deg)}
+.drop:hover{background:#fffad2e6}
+.drop:after,.spark{content:'';position:absolute;width:13px;height:13px;pointer-events:none;background:white;clip-path:polygon(50% 0,63% 37%,100% 50%,63% 62%,50% 100%,37% 63%,0 50%,37% 37%)}
+.drop:after{top:-5px;right:-3px;animation:twinkle 2.1s var(--delay) ease-in-out infinite}
+.flying{width:30px;height:30px;pointer-events:none;position:fixed;z-index:4}
+.flying svg{width:100%;height:100%}
+@keyframes appear{from{transform:translate(-50%,-50%) scale(.1);opacity:0}}
+@keyframes bob{0%,100%{transform:translateY(1px) rotate(-3deg)}50%{transform:translateY(-2px) rotate(3deg)}}
+@keyframes twinkle{0%,100%{transform:scale(.4);opacity:.5}50%{transform:scale(1.12);opacity:1}}
+#nextTide:not(:empty){position:absolute;left:50%;bottom:15px;transform:translateX(-50%);padding:7px 13px;background:#10414fa0;backdrop-filter:blur(12px);color:#fff;border-radius:20px;font-size:12px;pointer-events:none}
+#album{display:grid;grid-template-columns:1.35fr repeat(6,1fr);background:var(--soft);border-radius:20px;padding:11px 12px;gap:4px;min-height:90px}
+.albumLabel,.find{display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center}
+.albumLabel{border-right:1px solid var(--line);height:48px}
+.albumLabel b{font-weight:550;font-size:14px}
+.find{border-radius:13px;height:70px;color:var(--muted);font-size:11px}
+.find:hover{background:var(--hover)}.find svg{width:37px;height:37px}
+.find:not(.unlocked) svg{filter:grayscale(1);opacity:.3}
+#playInfo{padding:22px var(--sidepad);overflow-y:auto;flex:1;min-height:0}
+.planTitle{gap:12px}.planTitle h2{font-size:21px}
+#soundBtn{padding:4px 9px;border:1px solid var(--line);font-size:11px;border-radius:15px;color:var(--muted)}
+#soundBtn:hover{background:var(--hover)}
+.instruction,.guide p{font-size:13px;color:var(--muted);line-height:1.66;margin:10px 0 18px}
+.blueprint{background:var(--paper);border-radius:18px;padding:15px 16px}
+.planHead{gap:12px;margin-bottom:10px}
+.planHead svg{width:52px;height:52px}
+.planHead h3{font-size:18px;font-weight:550}
+.cost{gap:8px;margin:5px 0;font-size:13px}
+.cost b{margin-left:auto;font-weight:550;font-variant-numeric:tabular-nums}
+.cost.ready b,.built svg:last-child{color:var(--accent)}
+#build{margin-top:9px;width:100%;height:36px;font-size:13px}#build:disabled{opacity:.42}
+.milestones{margin:15px 1px 0;display:flex;flex-direction:column;gap:2px}
+.milestones>div{gap:10px;padding:5px 8px;border-radius:10px}
+.milestones .treasure{width:29px;height:29px}
+.milestones>div:not(.built):not(.building){color:var(--muted)}
+.milestones>div:not(.built):not(.building) svg{filter:grayscale(.7);opacity:.6}
+.milestones .building{background:var(--hover);font-weight:550}
+.milestones small{color:var(--muted)}
+.guide{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:22px;box-shadow:0 12px 60px #10231e2b;padding:25px 28px;width:390px}
+.guide::backdrop{background:#0f292952;backdrop-filter:blur(6px)}
+.guide form{text-align:right}.guide button{min-width:82px}
+.rarePortrait{text-align:center}.rarePortrait svg{width:80px;height:80px}
+.voyage{position:absolute;pointer-events:none;width:9%;animation:voyage 12s ease-in-out forwards}
+.voyage svg{width:100%;height:auto;animation:bob 2.2s infinite}
+@keyframes voyage{0%{top:83%;left:60%;opacity:0}10%{top:86%;left:65%;opacity:1}50%{top:76%;left:85%}80%{top:40%;left:90%}100%{top:27%;left:104%}}
+@media(max-height:690px),(max-width:950px){
+ #islandStage{gap:10px}.gameHeading h1{font-size:20px}
+ #album{padding:6px;min-height:70px}.find{height:58px}.find svg{width:29px;height:29px}
+ .albumLabel b{font-size:12px}.gaming header{gap:15px;margin-bottom:10px}
+ #playInfo{padding:14px 16px}.instruction{margin:6px 0 9px;font-size:12px}
+ .blueprint{padding:10px 13px}.planHead{margin-bottom:7px}
+ .planHead svg{width:40px;height:40px}.milestones{margin-top:9px}.milestones>div{padding-block:3px}
+ .milestones .treasure{width:22px;height:22px}
+ #stock{top:10px;left:10px}#stock>div{font-size:11px;padding:3px 9px 3px 4px;gap:4px}
+ #stock svg{width:22px;height:22px}
+}
+@media(prefers-reduced-motion:reduce){.drop:after,.drop span{animation:none}}
+

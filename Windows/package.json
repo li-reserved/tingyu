@@ -1,0 +1,9 @@
+{
+  "name":"tingyu",
+  "productName":"汀屿",
+  "version":"4.9.0",
+  "description":"汀屿 · 本地动态壁纸",
+  "main":"main.cjs",
+  "private":true,
+  "license":"GPL-3.0-only"
+}

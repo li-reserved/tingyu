@@ -1,0 +1,72 @@
+<!doctype html><meta charset="utf-8">
+<style>*{margin:0}body{background:#20333a;overflow:hidden}canvas{position:absolute;inset:0;display:block;width:100vw;height:100vh}</style>
+<canvas id="wall"></canvas>
+<script src="art.js"></script><script src="effects.js"></script><script src="pond3.js"></script><script src="alpine.js"></script><script src="holiday.js"></script><script src="celestial.js"></script><script src="haze.js"></script><script src="weather.js"></script><script src="canopy.js"></script><script src="clouds3.js"></script><script src="city3.js"></script><script src="chart3.js"></script><script src="open/loader.js"></script><script src="open/beach.js"></script><script src="open/meadow.js"></script><script src="living.js"></script><script src="growth.js"></script><script src="island.js"></script><script>
+let wall=document.getElementById('wall')
+let draw,config={},tick=0,last=0,frame=0,paintTimer,pendingIntro=true
+function replayDesktop(){
+ if(!growthThemes.includes(config.id))return
+ pendingIntro=true
+ if(!config.paused)repaint()
+}
+function configure(s){
+ const switching=!!draw&&config.id!==s.id
+ let previous
+ if(switching){
+  stopLoop()
+  document.querySelector('.outgoing')?.retire?.()
+  const old=wall
+  previous=document.createElement('div')
+  previous.className='outgoing'
+  previous.style.cssText='position:absolute;inset:0;z-index:1'
+  for(const layer of document.querySelectorAll('#water,#terrain,#wall')){
+   layer.removeAttribute('id');previous.append(layer)
+  }
+  previous.release=()=>{
+   forgetGL(old)
+   for(const cv of previous.querySelectorAll('canvas'))cv.width=cv.height=1
+   if(!['forest','pink'].includes(config.id))canopy.cache=null
+  }
+  wall=document.createElement('canvas');wall.id='wall'
+  document.body.append(wall,previous)
+  pendingIntro=true;tick=0;draw=null
+ }
+ let layoutChanged=JSON.stringify(config.icons)!==JSON.stringify(s.icons)
+ let rebuild=!draw||config.id!==s.id||layoutChanged||config.decor!==s.decor||config.eco!==s.eco||config.quality!==s.quality||config.scale!==s.scale||JSON.stringify(config.options)!==JSON.stringify(s.options)
+ config=s
+ if(rebuild||(pendingIntro&&!s.paused))repaint(layoutChanged&&!switching)
+ if(previous){
+  if(s.paused||s.options.growth===0){previous.release();previous.remove()}
+  else dissolve(previous,previous.release)
+ }
+ stopLoop()
+ if(!s.paused&&(s.id!=="overlay"||s.options.layer&&s.options.layer!==4))frame=requestAnimationFrame(step)
+}
+function repaint(morph=false){
+ if(!config.id||!innerWidth||!innerHeight)return
+ const budget=config.eco?1400000:[9600000,3700000,16500000][config.quality??0]
+ const scale=Math.min(config.scale||devicePixelRatio,Math.sqrt(budget/(innerWidth*innerHeight)))
+ let w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale)
+ let overlayMode=config.id==='overlay'
+ const continuing=!pendingIntro&&draw?.progress<1&&!anchorThemes.includes(config.id)
+ if(morph===true&&!continuing&&draw&&!overlayMode&&!config.paused&&config.options.growth!==0)
+  softenLayout(wall,config.id,draw.layered)
+ document.body.style.background=overlayMode?'transparent':'#20333a'
+ draw=overlayMode?overlay(wall,w,h,config.icons,config.options):scene(wall,config.id,w,h,config.icons,config.options,{decor:config.decor,still:config.paused,intro:pendingIntro||continuing,elapsed:continuing?draw.elapsed:0})
+ if(!config.paused)pendingIntro=false
+ draw(tick)
+}
+function stopLoop(){cancelAnimationFrame(frame);last=0}
+function step(now){
+ if(config.paused)return
+ let gap=config.eco?80:config.fluid===false?32:15.7
+ if(draw&&now-last>=gap){
+ tick+=last?Math.min(.13,(now-last)/1000)*(config.speed??1):0;last=now;draw(tick)
+ }
+ frame=requestAnimationFrame(step)
+}
+window.addEventListener('spriteLoaded',()=>{clearTimeout(paintTimer);paintTimer=setTimeout(()=>{if(config.paused&&draw)draw(tick)},110)})
+window.addEventListener('resize',repaint)
+let currentHour=new Date().getHours()
+setInterval(()=>{if(currentHour!==new Date().getHours()){currentHour=new Date().getHours();repaint()}},30000)
+</script>
